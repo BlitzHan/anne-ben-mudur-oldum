@@ -2,7 +2,7 @@
 //   node tools/sim.js            (varsayılan: normal zorluk, 2000 oyun)
 //   node tools/sim.js hard 5000
 import {
-    STATS, CAREER_WEEKS, createRng, newGame, drawEvent, applyChoice, endWeek,
+    STATS, CAREER_WEEKS, createRng, newGame, drawEvent, getAvailableOptions, applyChoice, endWeek,
     assignGoals, closeMonth, rollShopOffers, canBuy, buyUpgrade, startNextMonth,
     modifiedEffect, weeksServed, calculateScore, RULES
 } from '../src/engine.js';
@@ -30,10 +30,11 @@ function safetyAfter(state, option, eventId) {
 // skill 0 = zar atan, 1 = etkileri birebir bilen.
 function reader(skill) {
     return (state, event, rng) => {
-        if (rng() >= skill) return Math.floor(rng() * event.options.length);
+        const opts = getAvailableOptions(state, event);
+        if (rng() >= skill) return Math.floor(rng() * opts.length);
         let best = 0;
         let bestScore = -Infinity;
-        event.options.forEach((opt, i) => {
+        opts.forEach((opt, i) => {
             const s = safetyAfter(state, opt, event.id);
             if (s > bestScore) { bestScore = s; best = i; }
         });
@@ -44,9 +45,10 @@ function reader(skill) {
 // 3. aydan sonra Bölge'yi bilerek tavana iten, diğer barları koruyan oyuncu.
 function promotionHunter(state, event, rng) {
     if (weeksServed(state) < RULES.promotionMinWeek - 4) return reader(0.8)(state, event, rng);
+    const opts = getAvailableOptions(state, event);
     let best = 0;
     let bestScore = -Infinity;
-    event.options.forEach((opt, i) => {
+    opts.forEach((opt, i) => {
         let worstOther = Infinity;
         let hq = 0;
         STATS.forEach(stat => {

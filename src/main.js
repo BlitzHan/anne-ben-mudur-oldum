@@ -2,19 +2,21 @@ import { shopUpgrades } from './shop.js';
 import { sound } from './sound.js';
 import { TALENTS } from './talents.js';
 import {
-    STATS, CAREER_WEEKS, SCORE_MAX, createRng, newGame, drawEvent, previewOption,
-    applyChoice, endWeek, assignGoals, closeMonth, rollShopOffers, canBuy,
-    buyUpgrade as engineBuyUpgrade, upgradeCostTl, startNextMonth, weeksServed,
-    calculateScore
+    STATS, CAREER_WEEKS, SCORE_MAX, INITIATIVES, createRng, newGame, drawEvent,
+    getAvailableOptions, previewOption, applyChoice, endWeek, assignGoals, closeMonth,
+    rollShopOffers, canBuy, buyUpgrade as engineBuyUpgrade, upgradeCostTl,
+    startNextMonth, weeksServed, calculateScore, canUseInitiative, applyInitiative,
+    getActiveStoryTags
 } from './engine.js';
+import { iconSvg, STAT_ICONS } from './icons.js';
+import { renderPortrait, resolveMood } from './portraits.js';
+import { createStoreScene } from './store3d.js';
+import { getOptionReply } from './replies.js';
 
 // Supabase Database Settings (Free Tier Leaderboard Backend)
 const SUPABASE_URL = 'https://iijsmwlmotdsxbzmitga.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_V381dGtC_ABLRRZzPO71Ug_wO5x_SqQ';
 
-// Leaderboard rows are written by anyone with the public key, so every field
-// read back from it is untrusted. Keep these limits in sync with
-// supabase/leaderboard-guard.sql.
 const NAME_MAX_LENGTH = 20;
 const VALID_DIFFICULTIES = ['easy', 'normal', 'hard'];
 const VALID_STORE_TYPES = ['new_store', 'old_store', 'near_hq'];
@@ -51,14 +53,15 @@ function isValidScoreEntry(entry) {
 
 const formatTl = (n) => `₺${n.toLocaleString('tr-TR')}`;
 
-const ICON_SOUND_ON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-const ICON_SOUND_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>';
-
 // ==========================================================================
-// UI STATE (oyun kuralları engine.js'te; burada sadece ekran ve kalıcı veri)
+// UI STATE
 // ==========================================================================
 let game = null;
 let rng = createRng();
+let storeScene = null;
+let confirmAction = null;
+let lastFocusBeforeModal = null;
+let pendingReactionEnding = null;
 
 const ui = {
     playerName: 'Müdür',
@@ -69,11 +72,10 @@ const ui = {
     unlockedTalents: [],
     unlockedAchievements: [],
     shopOffers: [],
-    isOver: true
+    isOver: true,
+    inReaction: false
 };
 
-// Achievements Database. İki uç da öldürdüğü için "%100" rozetleri %90'a çekildi;
-// id'ler aynı kaldı ki eski kayıtlar korunsun.
 const ACHIEVEMENTS = [
     { id: 'first_month', title: 'İlk Ayı Devirdik', desc: 'Müdürlükte 4 haftayı geride bırak.' },
     { id: 'clutch', title: 'Kriz Yönetmeni', desc: 'Herhangi bir barın %10\'un altına düştüğü bir haftayı atlat.' },
@@ -93,7 +95,18 @@ const STAT_LABELS = {
     finance: 'Kasa'
 };
 
-// Oyun sonu metinleri: hangi bar, hangi uçtan.
+const STORE_LABELS = {
+    new_store: 'Yeni Şube',
+    old_store: 'Köklü Şube',
+    near_hq: 'Merkeze Yakın'
+};
+
+const DIFFICULTY_LABELS = {
+    easy: 'Kolay',
+    normal: 'Normal',
+    hard: 'Zor'
+};
+
 const ENDINGS = {
     fired: {
         staff: {
@@ -116,41 +129,105 @@ const ENDINGS = {
     transferred: 'Bölge seni fazla erken sevdi ya da mağaza hazır değilken yükseldin. Terfi yerine merkez ofiste dosya işine tayin edildin.'
 };
 
+function syncBackgroundInert() {
+    const shell = document.getElementById('game-shell');
+    if (!shell) return;
+    const anyOverlayOpen = [
+        'welcome-screen', 'monthly-modal', 'retirement-screen', 'gameover-screen',
+        'quick-rules-modal', 'confirm-modal', 'initiative-modal', 'journal-modal'
+    ].some(id => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+    });
+    shell.inert = anyOverlayOpen;
+    shell.setAttribute('aria-hidden', String(anyOverlayOpen));
+}
+
 // ==========================================================================
-// INITIALIZATION & EVENT BINDINGS
+// INITIALIZATION
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
+    injectStaticIcons();
     loadHighScore();
     setupSoundControl();
     bindActionButtons();
+    bindKeyboardShortcuts();
+    initStore3D();
     setupStartMenu();
+    syncBackgroundInert();
 });
 
+function injectStaticIcons() {
+    const map = [
+        ['brand-mark-icon', 'store', 18],
+        ['welcome-brand-icon', 'store', 22],
+        ['journal-icon', 'book', 18],
+        ['initiative-icon', 'bolt', 16],
+        ['rules-quick-btn', 'help', 19],
+        ['restart-btn', 'restart', 19],
+        ['home-btn', 'menu', 19],
+        ['quick-rules-close', 'close', 18],
+        ['initiative-close', 'close', 18],
+        ['journal-close', 'close', 18],
+        ['kpi-icon-staff', STAT_ICONS.staff, 16],
+        ['kpi-icon-customer', STAT_ICONS.customer, 16],
+        ['kpi-icon-hq', STAT_ICONS.hq, 16],
+        ['kpi-icon-finance', STAT_ICONS.finance, 16]
+    ];
+    map.forEach(([id, icon, size]) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = iconSvg(icon, size);
+    });
+}
+
+function initStore3D() {
+    const host = document.getElementById('store-3d-host');
+    storeScene = createStoreScene(host);
+
+    const toggleBtn = document.getElementById('toggle-3d-btn');
+    const viewportCard = document.querySelector('.store-viewport-card');
+    if (toggleBtn && viewportCard) {
+        toggleBtn.addEventListener('click', () => {
+            sound.playClick();
+            const collapsed = viewportCard.classList.toggle('collapsed');
+            toggleBtn.textContent = collapsed ? '3D Göster' : 'Gizle';
+            toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+        });
+    }
+}
+
 function setupStartMenu() {
-    const welcomeScreen = document.getElementById('welcome-screen');
     const menuMain = document.getElementById('menu-main');
     const menuSetup = document.getElementById('menu-setup');
     const menuRules = document.getElementById('menu-rules');
     const menuLeaderboard = document.getElementById('menu-leaderboard-panel');
+    const welcomeScreen = document.getElementById('welcome-screen');
+
+    const nameInputEl = document.getElementById('setup-name');
+    const nameErrorEl = document.getElementById('setup-name-error');
 
     document.getElementById('start-game-btn').addEventListener('click', () => {
         sound.playClick();
         menuMain.classList.add('hidden');
         menuSetup.classList.remove('hidden');
-
-        const nameInputEl = document.getElementById('setup-name');
-        const nameErrorEl = document.getElementById('setup-name-error');
-        if (nameInputEl) nameInputEl.classList.remove('error-glow');
+        if (nameInputEl) {
+            nameInputEl.classList.remove('error-glow');
+            nameInputEl.focus();
+        }
         if (nameErrorEl) nameErrorEl.classList.add('hidden');
     });
 
-    const nameInputEl = document.getElementById('setup-name');
-    const nameErrorEl = document.getElementById('setup-name-error');
     if (nameInputEl) {
         nameInputEl.addEventListener('input', () => {
             if (nameInputEl.value.trim() !== '') {
                 nameInputEl.classList.remove('error-glow');
                 if (nameErrorEl) nameErrorEl.classList.add('hidden');
+            }
+        });
+        nameInputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('setup-start-btn').click();
             }
         });
     }
@@ -160,10 +237,10 @@ function setupStartMenu() {
         randomBtn.addEventListener('click', () => {
             sound.playClick();
             const RANDOM_NAMES = [
-                "Batıkan Bey", "Semih Bey", "Fırat Bey", "Gizem Hanım",
-                "Girişimci Müdür", "Kriz Fatihi", "Aura Müdürü", "Borçlu Müdür",
-                "Kampanya Canavarı", "Müşteri Dostu Can", "Bölge Yıldızı", "Efsane Müdür",
-                "Ciro Şampiyonu", "Prim Avcısı", "Süpervizör Selim", "Perakende Fatihi"
+                'Batıkan Bey', 'Semih Bey', 'Fırat Bey', 'Gizem Hanım',
+                'Girişimci Müdür', 'Kriz Fatihi', 'Aura Müdürü', 'Borçlu Müdür',
+                'Kampanya Canavarı', 'Müşteri Dostu Can', 'Bölge Yıldızı', 'Efsane Müdür',
+                'Ciro Şampiyonu', 'Prim Avcısı', 'Süpervizör Selim', 'Perakende Fatihi'
             ];
             nameInputEl.value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
             nameInputEl.classList.remove('error-glow');
@@ -178,14 +255,14 @@ function setupStartMenu() {
     });
 
     document.getElementById('setup-start-btn').addEventListener('click', () => {
-        const nameInput = document.getElementById('setup-name').value.trim();
-
-        if (!nameInput) {
+        const rawName = (nameInputEl ? nameInputEl.value : '').trim();
+        if (!rawName) {
             if (nameInputEl) {
                 nameInputEl.classList.add('error-glow');
                 nameInputEl.style.animation = 'none';
                 void nameInputEl.offsetWidth;
                 nameInputEl.style.animation = '';
+                nameInputEl.focus();
             }
             if (nameErrorEl) nameErrorEl.classList.remove('hidden');
             sound.playWarning();
@@ -193,13 +270,14 @@ function setupStartMenu() {
         }
 
         sound.playClick();
-        ui.playerName = sanitizeName(nameInput);
+        ui.playerName = sanitizeName(rawName);
         ui.storeType = document.querySelector('input[name="store-type"]:checked').value;
         ui.difficulty = document.querySelector('input[name="difficulty"]:checked').value;
 
         welcomeScreen.classList.add('hidden');
         menuSetup.classList.add('hidden');
         menuMain.classList.remove('hidden');
+        syncBackgroundInert();
 
         startNewGame();
     });
@@ -224,51 +302,328 @@ function setupStartMenu() {
         });
     });
 
-    document.getElementById('talents-reset-btn').addEventListener('click', () => {
-        resetTalents();
+    document.getElementById('talents-reset-btn').addEventListener('click', resetTalents);
+}
+
+// ==========================================================================
+// MODALS (Confirm, Rules, Initiative, Journal)
+// ==========================================================================
+function openOverlayModal(modalId, focusId) {
+    lastFocusBeforeModal = document.activeElement;
+    const modal = document.getElementById(modalId);
+    modal.classList.remove('hidden');
+    syncBackgroundInert();
+    const target = focusId ? document.getElementById(focusId) : modal.querySelector('button');
+    if (target && typeof target.focus === 'function') target.focus();
+}
+
+function closeOverlayModal(modalId) {
+    document.getElementById(modalId).classList.add('hidden');
+    syncBackgroundInert();
+    if (lastFocusBeforeModal && typeof lastFocusBeforeModal.focus === 'function') {
+        lastFocusBeforeModal.focus();
+    }
+    lastFocusBeforeModal = null;
+}
+
+function openConfirm(title, message, onConfirm) {
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-message').textContent = message;
+    confirmAction = onConfirm;
+    openOverlayModal('confirm-modal', 'confirm-cancel-btn');
+}
+
+function closeConfirm() {
+    confirmAction = null;
+    closeOverlayModal('confirm-modal');
+}
+
+function openInitiativeModal() {
+    if (!game || ui.isOver) return;
+    renderInitiativeList();
+    openOverlayModal('initiative-modal', 'initiative-close');
+}
+
+function renderInitiativeList() {
+    const list = document.getElementById('initiative-list');
+    if (!list) return;
+    const available = canUseInitiative(game) && !ui.inReaction;
+    list.innerHTML = '';
+
+    INITIATIVES.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'initiative-row';
+
+        const badges = STATS
+            .filter(s => item.effect[s])
+            .map(s => {
+                const v = item.effect[s];
+                return `<span class="delta-pill ${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${v} ${STAT_LABELS[s]}</span>`;
+            }).join('');
+
+        row.innerHTML = `
+            <div class="initiative-row-info">
+                <strong>${escapeHtml(item.name)}</strong>
+                <p>${escapeHtml(item.desc)}</p>
+                <div class="initiative-effects">${badges}</div>
+            </div>
+            <button type="button" class="shop-buy-btn" ${available ? '' : 'disabled'}>${game.initiativeUsedThisMonth ? 'Kullanıldı' : ui.inReaction ? 'Önce haftayı bitir' : 'Uygula'}</button>
+        `;
+
+        const btn = row.querySelector('button');
+        if (available) {
+            btn.addEventListener('click', () => handleInitiative(item.id));
+        }
+        list.appendChild(row);
     });
 }
 
-function renderMenuLeaderboard() {
-    const listElement = document.getElementById('menu-leaderboard-list');
-    if (!listElement) return;
+function handleInitiative(initiativeId) {
+    const res = applyInitiative(game, initiativeId);
+    if (!res) return;
 
-    listElement.innerHTML = '<li class="list-empty">Skorlar yükleniyor…</li>';
+    closeOverlayModal('initiative-modal');
+    sound.playInitiative();
+    showAppliedDeltas(res.deltas);
+    updateStatsUI();
+    renderGoalsBanner();
+    updateInitiativeUI();
+    markJournalUpdated();
+    syncStore3D();
 
-    fetchGlobalLeaderboard().then(scores => {
-        if (!scores || scores.length === 0) {
-            scores = getLocalScores();
+    if (storeScene) {
+        const net = STATS.reduce((s, k) => s + (res.deltas[k] || 0), 0);
+        storeScene.triggerDecisionPulse(net >= 0);
+    }
+
+    if (res.ending) {
+        finishGame();
+        return;
+    }
+
+    checkHighStatAchievements();
+    showInlineToast('İnisiyatif Uygulandı', res.initiative.name);
+}
+
+function openJournalModal() {
+    if (!game) return;
+    const dot = document.getElementById('journal-dot');
+    if (dot) dot.classList.add('hidden');
+    renderJournal();
+    openOverlayModal('journal-modal', 'journal-close');
+}
+
+function markJournalUpdated() {
+    const dot = document.getElementById('journal-dot');
+    if (dot) dot.classList.remove('hidden');
+}
+
+function renderJournal() {
+    const tagsEl = document.getElementById('journal-tags');
+    const feedEl = document.getElementById('journal-feed');
+    if (!tagsEl || !feedEl || !game) return;
+
+    const tags = getActiveStoryTags(game);
+    if (tags.length === 0) {
+        tagsEl.innerHTML = '<span class="journal-tag">Aktif özel hikâye izi yok</span>';
+    } else {
+        tagsEl.innerHTML = tags.map(t => `<span class="journal-tag ${t.tone}">${escapeHtml(t.label)}</span>`).join('');
+    }
+
+    const entries = game.journal || [];
+    if (entries.length === 0) {
+        feedEl.innerHTML = '<div class="list-empty">Henüz kaydedilmiş karar veya gelişme yok.</div>';
+        return;
+    }
+
+    feedEl.innerHTML = entries.map(entry => {
+        const deltasHtml = entry.deltas
+            ? STATS.filter(s => entry.deltas[s]).map(s => {
+                const v = entry.deltas[s];
+                return `<span class="delta-pill ${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${v} ${STAT_LABELS[s]}</span>`;
+            }).join('')
+            : '';
+
+        return `
+            <div class="journal-entry">
+                <div class="journal-entry-head">
+                    <strong>${escapeHtml(entry.title)}</strong>
+                    <span class="mono">Hafta ${entry.week} · ${escapeHtml(entry.who)}</span>
+                </div>
+                <div class="journal-entry-sub">${escapeHtml(entry.summary)}</div>
+                ${deltasHtml ? `<div class="reaction-deltas">${deltasHtml}</div>` : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+function bindActionButtons() {
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+        sound.playClick();
+        closeConfirm();
+    });
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        sound.playClick();
+        const fn = confirmAction;
+        closeConfirm();
+        if (fn) fn();
+    });
+
+    document.getElementById('rules-quick-btn').addEventListener('click', () => {
+        sound.playClick();
+        openOverlayModal('quick-rules-modal', 'quick-rules-ok');
+    });
+    ['quick-rules-close', 'quick-rules-ok'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => {
+            sound.playClick();
+            closeOverlayModal('quick-rules-modal');
+        });
+    });
+
+    document.getElementById('initiative-btn').addEventListener('click', () => {
+        sound.playClick();
+        openInitiativeModal();
+    });
+    document.getElementById('initiative-close').addEventListener('click', () => {
+        sound.playClick();
+        closeOverlayModal('initiative-modal');
+    });
+
+    document.getElementById('journal-btn').addEventListener('click', () => {
+        sound.playClick();
+        openJournalModal();
+    });
+    document.getElementById('journal-close').addEventListener('click', () => {
+        sound.playClick();
+        closeOverlayModal('journal-modal');
+    });
+
+    document.getElementById('next-week-btn').addEventListener('click', () => {
+        sound.playClick();
+        proceedFromReaction();
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+        sound.playClick();
+        openConfirm(
+            'Yeniden başlat?',
+            'Mevcut mağaza ilerlemen sıfırlanacak ve aynı ayarlarla 1. haftadan başlayacaksın.',
+            () => startNewGame()
+        );
+    });
+
+    document.getElementById('next-month-btn').addEventListener('click', () => {
+        sound.playClick();
+        closeMonthlyModal();
+    });
+
+    document.getElementById('retirement-play-again-btn').addEventListener('click', () => {
+        sound.playClick();
+        startNewGame();
+    });
+    document.getElementById('play-again-btn').addEventListener('click', () => {
+        sound.playClick();
+        startNewGame();
+    });
+
+    const returnHome = () => {
+        ['menu-setup', 'menu-rules', 'menu-leaderboard-panel', 'menu-achievements-panel', 'menu-talents-panel',
+            'monthly-modal', 'gameover-screen', 'retirement-screen', 'quick-rules-modal',
+            'initiative-modal', 'journal-modal', 'confirm-modal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        });
+        document.getElementById('welcome-screen').classList.remove('hidden');
+        document.getElementById('menu-main').classList.remove('hidden');
+        ui.isOver = true;
+        ui.inReaction = false;
+        sound.setAmbientState({ inGame: false });
+        syncBackgroundInert();
+    };
+
+    document.getElementById('retirement-home-btn').addEventListener('click', () => {
+        sound.playClick();
+        returnHome();
+    });
+    document.getElementById('gameover-home-btn').addEventListener('click', () => {
+        sound.playClick();
+        returnHome();
+    });
+
+    document.getElementById('home-btn').addEventListener('click', () => {
+        sound.playClick();
+        if (ui.isOver) {
+            returnHome();
+            return;
+        }
+        openConfirm(
+            'Ana menüye dön?',
+            'Devam eden kariyerin kaydedilmeyecek ve mevcut ilerlemen silinecek.',
+            returnHome
+        );
+    });
+}
+
+function bindKeyboardShortcuts() {
+    document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        if (e.key === 'Escape') {
+            if (!document.getElementById('confirm-modal').classList.contains('hidden')) {
+                closeConfirm();
+                return;
+            }
+            if (!document.getElementById('initiative-modal').classList.contains('hidden')) {
+                closeOverlayModal('initiative-modal');
+                return;
+            }
+            if (!document.getElementById('journal-modal').classList.contains('hidden')) {
+                closeOverlayModal('journal-modal');
+                return;
+            }
+            if (!document.getElementById('quick-rules-modal').classList.contains('hidden')) {
+                closeOverlayModal('quick-rules-modal');
+                return;
+            }
         }
 
-        if (scores.length === 0) {
-            listElement.innerHTML = '<li class="list-empty">Henüz kayıtlı skor yok.</li>';
+        if (e.key === 'm' || e.key === 'M') {
+            document.getElementById('sound-toggle').click();
+            return;
+        }
+        if (e.key === 'b' || e.key === 'B') {
+            document.getElementById('ambient-toggle').click();
             return;
         }
 
-        renderScoreList(listElement, scores);
+        const anyOverlayOpen = [
+            'welcome-screen', 'monthly-modal', 'retirement-screen', 'gameover-screen',
+            'quick-rules-modal', 'confirm-modal', 'initiative-modal', 'journal-modal'
+        ].some(id => !document.getElementById(id).classList.contains('hidden'));
+        if (anyOverlayOpen || ui.isOver) return;
+
+        if (ui.inReaction) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                document.getElementById('next-week-btn').click();
+            }
+            return;
+        }
+
+        const keyMap = { '1': 0, 'a': 0, 'A': 0, '2': 1, 'b': 1, 'B': 1, '3': 2, 'c': 2, 'C': 2 };
+        if (e.key in keyMap) {
+            const idx = keyMap[e.key];
+            const btn = document.querySelector(`#choices-container .choice-btn[data-index="${idx}"]`);
+            if (btn) btn.click();
+        }
     });
 }
 
 // ==========================================================================
-// ACHIEVEMENTS MANAGEMENT
+// ACHIEVEMENTS, TALENTS & SOUND
 // ==========================================================================
-function triggerAchievementUnlock(id) {
-    let unlocked = JSON.parse(localStorage.getItem('aura_unlocked_achievements') || '[]');
-    if (unlocked.includes(id)) return;
-
-    unlocked.push(id);
-    localStorage.setItem('aura_unlocked_achievements', JSON.stringify(unlocked));
-    ui.unlockedAchievements = unlocked;
-
-    // Award 1 Talent Point for achievement unlock
-    let points = parseInt(localStorage.getItem('aura_talent_points') || '0', 10);
-    points += 1;
-    localStorage.setItem('aura_talent_points', points);
-    ui.talentPoints = points;
-
-    const ach = ACHIEVEMENTS.find(a => a.id === id);
-    if (!ach) return;
-
+function showInlineToast(heading, title) {
     let toast = document.getElementById('achievement-toast');
     if (!toast) {
         toast = document.createElement('div');
@@ -279,17 +634,34 @@ function triggerAchievementUnlock(id) {
 
     toast.innerHTML = `
         <div class="toast-body">
-            <span class="toast-heading">Başarım Açıldı! (+1 Yetenek Puanı)</span>
-            <span class="toast-name">${ach.title}</span>
+            <span class="toast-heading">${escapeHtml(heading)}</span>
+            <span class="toast-name">${escapeHtml(title)}</span>
         </div>
     `;
 
-    sound.playSuccess();
     toast.classList.add('show');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.remove('show'), 3600);
+}
 
-    setTimeout(() => {
-        toast.classList.remove('show');
-    }, 4000);
+function triggerAchievementUnlock(id) {
+    let unlocked = JSON.parse(localStorage.getItem('aura_unlocked_achievements') || '[]');
+    if (unlocked.includes(id)) return;
+
+    unlocked.push(id);
+    localStorage.setItem('aura_unlocked_achievements', JSON.stringify(unlocked));
+    ui.unlockedAchievements = unlocked;
+
+    let points = parseInt(localStorage.getItem('aura_talent_points') || '0', 10);
+    points += 1;
+    localStorage.setItem('aura_talent_points', points);
+    ui.talentPoints = points;
+
+    const ach = ACHIEVEMENTS.find(a => a.id === id);
+    if (!ach) return;
+
+    sound.playSuccess();
+    showInlineToast('Rozet Açıldı · +1 Yetenek Puanı', ach.title);
 }
 
 function renderAchievements() {
@@ -304,9 +676,10 @@ function renderAchievements() {
         const card = document.createElement('div');
         card.className = `achievement-card-box ${isUnlocked ? 'unlocked' : 'locked'}`;
         card.innerHTML = `
+            <span class="item-icon-box">${iconSvg(isUnlocked ? 'award' : 'shield', 18)}</span>
             <div class="achievement-info">
-                <span class="achievement-title">${ach.title}</span>
-                <span class="achievement-desc">${ach.desc}</span>
+                <span class="achievement-title">${escapeHtml(ach.title)}</span>
+                <span class="achievement-desc">${escapeHtml(ach.desc)}</span>
             </div>
             <span class="achievement-state">${isUnlocked ? 'Açıldı' : 'Kilitli'}</span>
         `;
@@ -314,9 +687,6 @@ function renderAchievements() {
     });
 }
 
-// ==========================================================================
-// TALENTS MANAGEMENT
-// ==========================================================================
 function renderTalents() {
     const listElement = document.getElementById('talents-list');
     const pointsCountElement = document.getElementById('talent-points-count');
@@ -343,13 +713,14 @@ function renderTalents() {
         let prereqHtml = '';
         if (talent.req && !ui.unlockedTalents.includes(talent.req)) {
             const reqTalent = TALENTS.find(t => t.id === talent.req);
-            prereqHtml = `<span class="talent-req-info">Önce: ${reqTalent.name}</span>`;
+            prereqHtml = `<span class="talent-req-info">Önce: ${escapeHtml(reqTalent.name)}</span>`;
         }
 
         card.innerHTML = `
+            <span class="item-icon-box">${iconSvg(talent.id, 18)}</span>
             <div class="talent-info">
-                <span class="talent-title">${talent.name}</span>
-                <span class="talent-desc">${talent.desc}</span>
+                <span class="talent-title">${escapeHtml(talent.name)}</span>
+                <span class="talent-desc">${escapeHtml(talent.desc)}</span>
                 ${prereqHtml}
             </div>
             <div class="talent-cost-tag">
@@ -367,32 +738,25 @@ function renderTalents() {
 
 function buyTalent(talent) {
     if (ui.talentPoints < talent.cost) return;
-
     sound.playCashRegister();
     ui.talentPoints -= talent.cost;
     ui.unlockedTalents.push(talent.id);
-
     localStorage.setItem('aura_talent_points', ui.talentPoints);
     localStorage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
-
     renderTalents();
 }
 
 function resetTalents() {
     sound.playClick();
-
     let spentPoints = 0;
     ui.unlockedTalents.forEach(tId => {
         const found = TALENTS.find(t => t.id === tId);
         if (found) spentPoints += found.cost;
     });
-
     ui.talentPoints += spentPoints;
     ui.unlockedTalents = [];
-
     localStorage.setItem('aura_talent_points', ui.talentPoints);
     localStorage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
-
     renderTalents();
 }
 
@@ -411,71 +775,40 @@ function updateHighScoreUI() {
 
 function setupSoundControl() {
     const soundBtn = document.getElementById('sound-toggle');
+    const ambientBtn = document.getElementById('ambient-toggle');
+
     const updateSoundIcon = () => {
         const isMuted = sound.isMuted();
-        soundBtn.innerHTML = isMuted ? ICON_SOUND_OFF : ICON_SOUND_ON;
-        soundBtn.setAttribute('aria-label', isMuted ? 'Sesi aç' : 'Sesi kapat');
+        soundBtn.innerHTML = iconSvg(isMuted ? 'soundOff' : 'soundOn', 19);
+        soundBtn.setAttribute('aria-label', isMuted ? 'Ses efektlerini aç' : 'Ses efektlerini kapat');
+        soundBtn.classList.toggle('active-toggle', !isMuted);
+    };
+
+    const updateAmbientIcon = () => {
+        const isOn = sound.isAmbientOn();
+        ambientBtn.innerHTML = iconSvg(isOn ? 'musicOn' : 'musicOff', 18);
+        ambientBtn.setAttribute('aria-label', isOn ? 'Mağaza müziğini kapat' : 'Mağaza müziğini aç');
+        ambientBtn.classList.toggle('active-toggle', isOn && !sound.isMuted());
     };
 
     updateSoundIcon();
+    updateAmbientIcon();
 
     soundBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         sound.toggleMute();
         updateSoundIcon();
+        updateAmbientIcon();
         if (!sound.isMuted()) sound.playClick();
     });
-}
 
-function bindActionButtons() {
-    document.getElementById('restart-btn').addEventListener('click', () => {
-        sound.playClick();
-        if (confirm("Oyunu yeniden başlatmak istediğinize emin misiniz?")) {
-            startNewGame();
-        }
-    });
-
-    document.getElementById('next-month-btn').addEventListener('click', () => {
-        sound.playClick();
-        closeMonthlyModal();
-    });
-
-    document.getElementById('retirement-play-again-btn').addEventListener('click', () => {
-        sound.playClick();
-        startNewGame();
-    });
-
-    document.getElementById('play-again-btn').addEventListener('click', () => {
-        sound.playClick();
-        startNewGame();
-    });
-
-    document.getElementById('home-btn').addEventListener('click', () => {
-        sound.playClick();
-        if (!ui.isOver && !confirm("Oyunu sonlandırıp ana menüye dönmek istediğinize emin misiniz? İlerlemeniz silinecektir.")) {
-            return;
-        }
-        ['menu-setup', 'menu-rules', 'menu-leaderboard-panel', 'menu-achievements-panel', 'menu-talents-panel',
-            'monthly-modal', 'gameover-screen', 'retirement-screen'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.classList.add('hidden');
-        });
-        document.getElementById('welcome-screen').classList.remove('hidden');
-        document.getElementById('menu-main').classList.remove('hidden');
-        ui.isOver = true;
+    ambientBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.toggleAmbient();
+        updateAmbientIcon();
+        if (sound.isAmbientOn() && !sound.isMuted()) sound.playClick();
     });
 }
-
-const STORE_LABELS = {
-    new_store: 'Yeni Açılan Mağaza',
-    old_store: 'Köklü Mağaza',
-    near_hq: 'Yönetime Yakın Mağaza'
-};
-const DIFFICULTY_LABELS = {
-    easy: 'Kolay',
-    normal: 'Normal',
-    hard: 'Zor'
-};
 
 // ==========================================================================
 // GAME FLOW
@@ -486,90 +819,137 @@ function startNewGame() {
     ui.unlockedTalents = JSON.parse(localStorage.getItem('aura_unlocked_talents') || '[]');
     ui.shopOffers = [];
     ui.isOver = false;
+    ui.inReaction = false;
+    pendingReactionEnding = null;
 
     rng = createRng((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
     game = newGame({ storeType: ui.storeType, difficulty: ui.difficulty, talents: ui.unlockedTalents });
 
     document.getElementById('header-subtitle').innerHTML = `
-        Müdür: <strong>${escapeHtml(ui.playerName)}</strong>
-        <span class="header-divider">|</span>
-        ${STORE_LABELS[ui.storeType]}
+        <strong>${escapeHtml(ui.playerName)}</strong>
+        <span class="pill-sep">·</span>
+        <span>${STORE_LABELS[ui.storeType]}</span>
+        <span class="pill-sep">·</span>
         <span class="difficulty-tag ${ui.difficulty}">${DIFFICULTY_LABELS[ui.difficulty]}</span>
     `;
 
-    document.getElementById('gameover-screen').classList.add('hidden');
-    document.getElementById('monthly-modal').classList.add('hidden');
-    document.getElementById('retirement-screen').classList.add('hidden');
+    ['gameover-screen', 'monthly-modal', 'retirement-screen', 'quick-rules-modal',
+        'confirm-modal', 'initiative-modal', 'journal-modal'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+    });
+    syncBackgroundInert();
 
     document.getElementById('upgrades-widget').classList.add('hidden');
     document.getElementById('active-upgrades-list').innerHTML = '';
+    const dot = document.getElementById('journal-dot');
+    if (dot) dot.classList.add('hidden');
 
     assignGoals(game, rng);
-    renderGoalsBanner();
-
+    updateInitiativeUI();
     nextCard();
     updateStatsUI();
+    renderGoalsBanner();
     updateDateUI();
 
+    sound.setAmbientState({
+        inGame: true,
+        activeCampaign: game.activeCampaign,
+        eventId: game.currentEvent?.id || null,
+        hasAmbientUpgrade: game.upgrades.has('ambient_system')
+    });
     sound.playSuccess();
+}
+
+function updateInitiativeUI() {
+    const bar = document.getElementById('initiative-bar');
+    const btn = document.getElementById('initiative-btn');
+    const badge = document.getElementById('initiative-badge');
+    if (!bar || !btn || !badge || !game) return;
+
+    bar.classList.remove('hidden');
+    const used = game.initiativeUsedThisMonth;
+    btn.classList.toggle('used', used);
+    badge.textContent = used ? 'Kullanıldı' : '1 hak';
 }
 
 function nextCard() {
     const event = drawEvent(game, rng);
     updateCampaignBannerUI();
     displayCard(event);
+    syncStore3D();
+    sound.setAmbientState({
+        inGame: true,
+        activeCampaign: game.activeCampaign,
+        eventId: event.id,
+        hasAmbientUpgrade: game.upgrades.has('ambient_system')
+    });
+    sound.playEventCue(event);
+}
+
+function syncStore3D() {
+    if (!storeScene || !game) return;
+    storeScene.updateState({
+        stats: game.stats,
+        activeCampaign: game.activeCampaign,
+        eventId: game.currentEvent ? game.currentEvent.id : null,
+        upgrades: game.upgrades
+    });
 }
 
 function updateCampaignBannerUI() {
     const banner = document.getElementById('campaign-banner');
+    const badge = document.getElementById('campaign-badge');
     const title = document.getElementById('campaign-banner-title');
     const desc = document.getElementById('campaign-banner-desc');
-
-    if (!banner) return;
+    if (!banner || !badge) return;
 
     if (game.activeCampaign && game.campaignWeeksLeft > 0) {
-        banner.className = 'campaign-banner';
+        banner.className = 'campaign-strip';
+        badge.className = 'campaign-pill';
 
         if (game.activeCampaign === 'black_friday') {
             banner.classList.add('theme-black-friday');
+            badge.textContent = `BLACK FRIDAY · ${game.campaignWeeksLeft}H`;
             title.textContent = 'Black Friday';
-            desc.textContent = `Satış bol, ekip yorgun. ${game.campaignWeeksLeft} hafta kaldı.`;
+            desc.textContent = `Satış yoğun, ekip yorgun (${game.campaignWeeksLeft} hafta kaldı)`;
         } else if (game.activeCampaign === 'new_year') {
             banner.classList.add('theme-new-year');
-            title.textContent = 'Yılbaşı kampanyası';
-            desc.textContent = `Müşteri tepkileri daha sert. ${game.campaignWeeksLeft} hafta kaldı.`;
+            badge.textContent = `YILBAŞI · ${game.campaignWeeksLeft}H`;
+            title.textContent = 'Yılbaşı Kampanyası';
+            desc.textContent = `Müşteri tepkileri sert (${game.campaignWeeksLeft} hafta kaldı)`;
         } else if (game.activeCampaign === 'audit') {
             banner.classList.add('theme-audit');
-            title.textContent = 'Genel Merkez denetimi';
-            desc.textContent = `Bölge her şeyi not ediyor. ${game.campaignWeeksLeft} hafta kaldı.`;
+            badge.classList.add('theme-audit');
+            badge.textContent = `DENETİM · ${game.campaignWeeksLeft}H`;
+            title.textContent = 'Merkez Denetimi';
+            desc.textContent = `Bölge her şeyi not ediyor (${game.campaignWeeksLeft} hafta kaldı)`;
         }
     } else {
         banner.classList.add('hidden');
+        badge.classList.add('hidden');
     }
 }
 
-// Seçenek ipuçları: etki hiçbir zaman sayı olarak gösterilmez.
-//   Kolay: hangi bar, ne kadar (hafif/sert) ve yön oku
-//   Normal: hangi bar, ne kadar (hafif/sert)
-//   Zor: sadece hangi barlar
 function hintBadges(preview) {
     return STATS.filter(stat => preview[stat].magnitude > 0).map(stat => {
         const { magnitude, direction } = preview[stat];
         const size = magnitude === 2 ? 'sert' : 'hafif';
         if (ui.difficulty === 'hard') {
-            return `<span class="effect-badge effect-neutral">${STAT_LABELS[stat]}</span>`;
+            return `<span class="effect-badge">${STAT_LABELS[stat]}</span>`;
         }
         if (ui.difficulty === 'easy') {
             const up = direction > 0;
             return `
                 <span class="effect-badge ${up ? 'effect-pos' : 'effect-neg'}" title="${size}">
-                    <span aria-label="${up ? 'artar' : 'azalır'}">${up ? '▲' : '▼'}</span>
-                    ${STAT_LABELS[stat]} <span class="hint-dot mag-${magnitude}" aria-label="${size}"></span>
+                    <span class="effect-dir" aria-label="${up ? 'artar' : 'azalır'}">${iconSvg(up ? 'arrowUp' : 'arrowDown', 12)}</span>
+                    ${STAT_LABELS[stat]}
+                    <span class="hint-dot mag-${magnitude}" aria-label="${size}"></span>
                 </span>`;
         }
         return `
-            <span class="effect-badge effect-neutral" title="${size}">
-                ${STAT_LABELS[stat]} <span class="hint-dot mag-${magnitude}" aria-label="${size}"></span>
+            <span class="effect-badge" title="${size}">
+                ${STAT_LABELS[stat]}
+                <span class="hint-dot mag-${magnitude}" aria-label="${size}"></span>
             </span>`;
     }).join('');
 }
@@ -578,61 +958,102 @@ function clearStatPreview() {
     STATS.forEach(stat => {
         const indicator = document.getElementById(`ind-${stat}`);
         const card = document.getElementById(`stat-${stat}-card`);
-        if (indicator) {
-            indicator.className = 'stat-indicator';
-            indicator.innerHTML = '';
-        }
+        if (indicator) indicator.innerHTML = '';
         if (card) card.classList.remove('previewing');
     });
+    if (storeScene) storeScene.setHoverStat(null);
 }
 
 function showStatPreview(preview) {
+    let leadStat = null;
+    let leadMag = 0;
     STATS.forEach(stat => {
         const indicator = document.getElementById(`ind-${stat}`);
         const card = document.getElementById(`stat-${stat}-card`);
         const { magnitude } = preview[stat];
         if (!indicator || magnitude === 0) return;
-        // Zor modda büyüklük de gizli: her etkilenen bar aynı nokta.
         const mag = ui.difficulty === 'hard' ? 1 : magnitude;
         indicator.innerHTML = `<span class="hint-dot mag-${mag}"></span>`;
-        indicator.className = 'stat-indicator show-neutral';
         card.classList.add('previewing');
+        if (magnitude > leadMag) {
+            leadMag = magnitude;
+            leadStat = stat;
+        }
     });
+    if (storeScene) storeScene.setHoverStat(leadStat);
 }
 
 function displayCard(event) {
+    ui.inReaction = false;
+    pendingReactionEnding = null;
+
     const cardElement = document.getElementById('event-card');
-    cardElement.className = 'event-card';
+    cardElement.className = 'decision-card';
     void cardElement.offsetWidth;
 
-    // Her kart ekip grubuna düşen bir mesaj: karakteri yoksa mağaza adına gelir.
+    document.getElementById('choices-wrap').classList.remove('hidden');
+    document.getElementById('reaction-view').classList.add('hidden');
+
     const sender = event.character || { name: 'Mağaza', title: event.category };
-    document.getElementById('card-npc-avatar').textContent = sender.name.charAt(0).toLocaleUpperCase('tr-TR');
+    const mood = resolveMood(event, game.stats);
+    const portraitCanvas = document.getElementById('card-portrait');
+    const portraitWrap = document.getElementById('portrait-wrap');
+
+    renderPortrait(portraitCanvas, sender.name, mood);
+    if (portraitWrap) portraitWrap.className = `portrait-wrap mood-${mood}`;
+
     document.getElementById('card-npc-name').textContent = sender.name;
     document.getElementById('card-npc-title').textContent = sender.title;
     document.getElementById('card-tag').textContent = event.category.toLocaleLowerCase('tr-TR');
-
     document.getElementById('card-title').textContent = event.title;
     document.getElementById('card-desc').textContent = event.desc;
+
+    const replyHint = document.getElementById('reply-hint-text');
+    if (replyHint) {
+        if (ui.difficulty === 'easy') {
+            replyHint.innerHTML = 'Kolay mod · ok yönü, <span class="hint-dot mag-1"></span> hafif <span class="hint-dot mag-2"></span> sert';
+        } else if (ui.difficulty === 'hard') {
+            replyHint.textContent = 'Zor mod · sadece etkilenecek barlar görünür';
+        } else {
+            replyHint.innerHTML = 'Cevabın · <span class="hint-dot mag-1"></span> hafif <span class="hint-dot mag-2"></span> sert, yönü hikâyeden bul';
+        }
+    }
 
     const choicesContainer = document.getElementById('choices-container');
     choicesContainer.innerHTML = '';
 
-    event.options.forEach((option, idx) => {
+    const options = getAvailableOptions(game, event);
+    options.forEach((option, idx) => {
         const preview = previewOption(game, option, event.id);
         const btn = document.createElement('button');
-        btn.className = 'choice-btn option-btn';
+        btn.type = 'button';
+        btn.className = `choice-btn ${option.requiresUpgrade ? 'has-bonus' : ''}`;
         btn.setAttribute('data-index', idx);
+
+        let bonusHtml = '';
+        if (option.requiresUpgrade) {
+            const upg = shopUpgrades.find(u => u.id === option.requiresUpgrade);
+            const upgName = upg ? upg.name : 'Kurulu Geliştirme';
+            bonusHtml = `<span class="bonus-tag">${iconSvg(option.requiresUpgrade, 13)}<span>Kurulu: ${escapeHtml(upgName)}</span></span>`;
+        }
 
         btn.innerHTML = `
             <span class="option-label">${String.fromCharCode(65 + idx)}</span>
-            <span class="option-text">${option.text}</span>
+            <div class="option-main-col">
+                ${bonusHtml}
+                <span class="option-text">${escapeHtml(option.text)}</span>
+            </div>
             <div class="choice-effects">${hintBadges(preview)}</div>
         `;
 
         btn.addEventListener('click', () => handleChoice(idx));
-        btn.addEventListener('mouseenter', () => { if (!ui.isOver) showStatPreview(preview); });
-        btn.addEventListener('focus', () => { if (!ui.isOver) showStatPreview(preview); });
+        btn.addEventListener('mouseenter', () => {
+            if (!ui.isOver && !ui.inReaction) {
+                sound.playHover();
+                showStatPreview(preview);
+            }
+        });
+        btn.addEventListener('focus', () => { if (!ui.isOver && !ui.inReaction) showStatPreview(preview); });
         btn.addEventListener('mouseleave', clearStatPreview);
         btn.addEventListener('blur', clearStatPreview);
 
@@ -640,45 +1061,115 @@ function displayCard(event) {
     });
 
     cardElement.classList.add('card-enter');
-    // Telefonda seçimden sonra yeni kart ve barlar görünsün
-    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showAppliedDeltas(deltas) {
+    STATS.forEach(stat => {
+        const el = document.getElementById(`delta-${stat}`);
+        if (!el) return;
+        const d = deltas[stat] || 0;
+        if (d === 0) {
+            el.className = 'kpi-delta';
+            el.textContent = '';
+            return;
+        }
+        el.textContent = `${d > 0 ? '+' : ''}${d}`;
+        el.className = `kpi-delta show ${d > 0 ? 'pos' : 'neg'}`;
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => {
+            el.classList.remove('show');
+        }, 1800);
+    });
 }
 
 function handleChoice(optionIdx) {
-    if (ui.isOver) return;
-    ui.isOver = true; // animasyon bitene kadar çift tıklamayı engelle
+    if (ui.isOver || ui.inReaction) return;
+    ui.inReaction = true;
 
     sound.playSwipe();
-    const cardElement = document.getElementById('event-card');
-    cardElement.classList.add(optionIdx % 2 === 0 ? 'slide-left' : 'slide-right');
+    const event = game.currentEvent;
+    const { deltas, hadLowStat, ending, option, queued } = applyChoice(game, optionIdx);
 
-    setTimeout(() => {
-        const { hadLowStat, ending } = applyChoice(game, optionIdx);
-        clearStatPreview();
-        updateStatsUI();
-        if (ending) return finishGame();
+    clearStatPreview();
+    showAppliedDeltas(deltas);
+    updateStatsUI();
+    renderGoalsBanner();
+    markJournalUpdated();
 
-        ui.isOver = false;
+    const netDelta = STATS.reduce((s, k) => s + (deltas[k] || 0), 0);
+    const hasDanger = STATS.some(s => game.stats[s] <= 20 || game.stats[s] >= 85);
+    sound.playChoiceOutcome(netDelta, hasDanger || Boolean(ending));
+
+    if (storeScene) {
+        storeScene.triggerDecisionPulse(netDelta >= 0);
+    }
+    syncStore3D();
+
+    if (!ending) {
         if (hadLowStat) triggerAchievementUnlock('clutch');
         checkHighStatAchievements();
+    }
 
-        const week = endWeek(game, rng);
-        updateStatsUI();
-        if (week.ending) return finishGame();
+    // Populate character reaction beat
+    const sender = event.character || { name: 'Mağaza', title: event.category };
+    const replyMood = ending ? 'urgent' : (netDelta < -5 || hasDanger ? 'stressed' : (sender.name === 'Annen' ? 'warm' : 'neutral'));
+    renderPortrait(document.getElementById('card-portrait'), sender.name, replyMood);
+    const portraitWrap = document.getElementById('portrait-wrap');
+    if (portraitWrap) portraitWrap.className = `portrait-wrap mood-${replyMood}`;
 
-        if (week.campaignEnded && week.campaignEnded.id === 'black_friday' && week.campaignEnded.clean) {
-            triggerAchievementUnlock('black_friday_survivor');
-        }
-        updateCampaignBannerUI();
-        if (weeksServed(game) >= 4) triggerAchievementUnlock('first_month');
+    document.getElementById('reaction-player-choice').textContent = `Kararın: "${option.text}"`;
+    document.getElementById('reaction-reply-text').textContent = getOptionReply(event, option, optionIdx, deltas);
 
-        if (week.monthEnded) {
-            triggerMonthlyReview();
-        } else {
-            updateDateUI();
-            nextCard();
-        }
-    }, 300);
+    const deltasEl = document.getElementById('reaction-deltas');
+    const activeDeltas = STATS.filter(s => deltas[s] !== 0);
+    deltasEl.innerHTML = activeDeltas.length > 0
+        ? activeDeltas.map(s => {
+            const v = deltas[s];
+            return `<span class="delta-pill ${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${v} ${STAT_LABELS[s]}</span>`;
+        }).join('')
+        : '<span class="delta-pill">Barlarda doğrudan değişim yok</span>';
+
+    const chainTag = document.getElementById('reaction-chain-tag');
+    if (chainTag) chainTag.classList.toggle('hidden', !queued || Boolean(ending));
+
+    pendingReactionEnding = ending || null;
+    const nextBtn = document.getElementById('next-week-btn');
+    nextBtn.textContent = ending ? 'Sonucu Gör' : 'Sonraki Hafta';
+
+    document.getElementById('choices-wrap').classList.add('hidden');
+    document.getElementById('reaction-view').classList.remove('hidden');
+}
+
+function proceedFromReaction() {
+    if (!ui.inReaction || ui.isOver) return;
+
+    if (pendingReactionEnding) {
+        ui.inReaction = false;
+        return finishGame();
+    }
+
+    const week = endWeek(game, rng);
+    updateStatsUI();
+    renderGoalsBanner();
+
+    if (week.ending) {
+        ui.inReaction = false;
+        return finishGame();
+    }
+
+    if (week.campaignEnded && week.campaignEnded.id === 'black_friday' && week.campaignEnded.clean) {
+        triggerAchievementUnlock('black_friday_survivor');
+    }
+    updateCampaignBannerUI();
+    if (weeksServed(game) >= 4) triggerAchievementUnlock('first_month');
+
+    ui.inReaction = false;
+    if (week.monthEnded) {
+        triggerMonthlyReview();
+    } else {
+        updateDateUI();
+        nextCard();
+    }
 }
 
 function checkHighStatAchievements() {
@@ -694,21 +1185,25 @@ function updateStatsUI() {
     STATS.forEach(stat => {
         const val = game.stats[stat];
         const bar = document.getElementById(`stat-${stat}-bar`);
+        const marker = document.getElementById(`stat-${stat}-marker`);
+        const track = document.getElementById(`stat-${stat}-track`);
         const valueText = document.getElementById(`stat-${stat}-val`);
         const card = document.getElementById(`stat-${stat}-card`);
 
         if (bar && valueText) {
-            bar.style.height = `${val}%`;
+            bar.style.width = `${val}%`;
             valueText.textContent = val;
         }
+        if (marker) marker.style.left = `${val}%`;
+        if (track) track.setAttribute('aria-valuenow', String(val));
 
-        // İki uç da tehlikeli
         if (card) {
+            card.classList.remove('warning-active', 'caution-active');
             if (val <= 20 || val >= 85) {
                 card.classList.add('warning-active');
                 playWarningSound = true;
-            } else {
-                card.classList.remove('warning-active');
+            } else if (val <= 28 || val >= 78) {
+                card.classList.add('caution-active');
             }
         }
     });
@@ -718,25 +1213,39 @@ function updateStatsUI() {
 
 function updateDateUI() {
     const dateElement = document.getElementById('game-date');
-    if (dateElement) {
-        dateElement.textContent = `Ay ${game.month}, Hafta ${game.week}`;
-    }
+    if (dateElement) dateElement.textContent = `Ay ${game.month}, Hafta ${game.week}`;
     const careerElement = document.getElementById('game-age');
-    if (careerElement) {
-        careerElement.textContent = `${weeksServed(game) + 1} / ${CAREER_WEEKS}`;
-    }
+    if (careerElement) careerElement.textContent = `${weeksServed(game) + 1} / ${CAREER_WEEKS}`;
 }
 
 // ==========================================================================
-// MONTHLY REVIEW & UPGRADES SHOP
+// MONTHLY GOALS, REVIEW & UPGRADES SHOP
 // ==========================================================================
 function renderGoalsBanner() {
     const banner = document.getElementById('target-alert-banner');
     const desc = document.getElementById('target-description');
-    if (banner && desc) {
-        desc.innerHTML = game.goals.map(g => `• ${g.desc}`).join('<br>');
-        banner.classList.remove('hidden');
-    }
+    const monthBadge = document.getElementById('goal-month-badge');
+    if (!banner || !desc || !game) return;
+
+    if (monthBadge) monthBadge.textContent = `Ay ${game.month}`;
+
+    desc.innerHTML = game.goals.map(g => {
+        const cur = game.stats[g.type];
+        const isMet = cur >= g.minVal;
+        const pct = Math.min(100, Math.round((cur / Math.max(1, g.minVal)) * 100));
+        return `
+            <div class="goal-row ${isMet ? 'met' : ''}">
+                <div class="goal-row-top">
+                    <span>${escapeHtml(g.desc)}</span>
+                    <span class="mono">${cur} / ${g.minVal}</span>
+                </div>
+                <div class="goal-mini-track">
+                    <div class="goal-mini-fill" style="width: ${pct}%"></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    banner.classList.remove('hidden');
 }
 
 function effectsText(effects) {
@@ -749,6 +1258,10 @@ function triggerMonthlyReview() {
     const report = closeMonth(game);
 
     document.getElementById('modal-month-name').textContent = `${report.month}. Ay Sonu Raporu`;
+    const branchBadge = document.getElementById('modal-branch-badge');
+    if (branchBadge) {
+        branchBadge.textContent = `${STORE_LABELS[game.storeType]} · ${DIFFICULTY_LABELS[game.difficulty]}`;
+    }
 
     const goalBox = document.getElementById('goal-status-box');
     const goalTitle = document.getElementById('goal-status-title');
@@ -759,9 +1272,7 @@ function triggerMonthlyReview() {
         <div class="goals-list">
             ${report.goals.map(g => `
                 <div class="goal-item-status ${g.isMet ? 'met' : 'unmet'}">
-                    <span>
-                        ${g.desc}
-                    </span>
+                    <span>${escapeHtml(g.desc)}</span>
                     <span class="badge">${g.currentVal} · ${g.isMet ? 'TUTTU' : 'KAÇTI'}</span>
                 </div>
             `).join('')}
@@ -770,32 +1281,31 @@ function triggerMonthlyReview() {
 
     if (report.allMet) {
         goalBox.className = 'goal-status-box success';
-        goalTitle.textContent = 'Hedefler tuttu';
-        goalDesc.innerHTML = goalsHTML;
+        goalTitle.textContent = 'Hedefler Tuttu';
         sound.playSuccess();
     } else {
         goalBox.className = 'goal-status-box failed';
-        goalTitle.textContent = 'Hedef kaçtı';
-        goalDesc.innerHTML = goalsHTML;
+        goalTitle.textContent = 'Hedef Kaçtı';
         sound.playWarning();
     }
     goalReward.textContent = effectsText(report.effects);
 
-    goalDesc.innerHTML += `
+    goalDesc.innerHTML = `${goalsHTML}
         <div class="upkeep-note">
-            <div class="receipt-row"><span>Kasadan gelen bütçe</span><span>+${formatTl(report.incomeTl)}</span></div>
-            <div class="receipt-row"><span>Hedef primi</span><span>+${formatTl(report.goalBonusTl)}</span></div>
-            ${report.upkeepTl ? `<div class="receipt-row"><span>Bakım giderleri</span><span>−${formatTl(report.upkeepTl)}</span></div>` : ''}
-            ${report.unpaidTl ? `<div class="receipt-row warn"><span>Bütçe yetmedi, fark kasadan</span><span>−${Math.ceil(report.unpaidTl / 1000)} Kasa</span></div>` : ''}
+            <div class="ledger-row"><span>Kasadan gelen bütçe</span><span class="mono">+${formatTl(report.incomeTl)}</span></div>
+            <div class="ledger-row"><span>Hedef primi</span><span class="mono">+${formatTl(report.goalBonusTl)}</span></div>
+            ${report.upkeepTl ? `<div class="ledger-row"><span>Bakım giderleri</span><span class="mono">−${formatTl(report.upkeepTl)}</span></div>` : ''}
+            ${report.unpaidTl ? `<div class="ledger-row warn"><span>Bütçe yetmedi, fark kasadan</span><span class="mono">−${Math.ceil(report.unpaidTl / 1000)} Kasa</span></div>` : ''}
         </div>`;
 
     updateStatsUI();
+    syncStore3D();
     if (report.ending) return finishGame();
 
     ui.shopOffers = rollShopOffers(game, rng);
     setupShopUI();
-
     document.getElementById('monthly-modal').classList.remove('hidden');
+    syncBackgroundInert();
 }
 
 function updateModalStatsUI() {
@@ -805,13 +1315,9 @@ function updateModalStatsUI() {
         const value = game.stats[stat];
         if (bar) {
             bar.style.width = `${value}%`;
-            if (value < 20 || value >= 85) {
-                bar.style.background = 'var(--color-danger)';
-            } else if (value < 40) {
-                bar.style.background = 'var(--color-warning)';
-            } else {
-                bar.style.background = '';
-            }
+            if (value <= 20 || value >= 85) bar.style.background = 'var(--danger)';
+            else if (value <= 30 || value >= 78) bar.style.background = 'var(--warn)';
+            else bar.style.background = '';
         }
         if (valText) valText.textContent = `${value}%`;
     });
@@ -839,10 +1345,11 @@ function setupShopUI() {
         const itemCard = document.createElement('div');
         itemCard.className = `shop-item ${isPurchased ? 'purchased' : ''} ${buyable || isPurchased ? '' : 'unavailable'}`;
         itemCard.innerHTML = `
+            <span class="item-icon-box">${iconSvg(upgrade.id, 18)}</span>
             <div class="shop-item-body">
-                <div class="shop-item-name">${upgrade.name}</div>
-                <div class="shop-item-effect">${upgrade.effectDesc}</div>
-                ${note ? `<div class="shop-item-note">${note}</div>` : ''}
+                <div class="shop-item-name">${escapeHtml(upgrade.name)}</div>
+                <div class="shop-item-effect">${escapeHtml(upgrade.effectDesc)}</div>
+                ${note ? `<div class="shop-item-note">${escapeHtml(note)}</div>` : ''}
             </div>
             <button type="button" class="shop-buy-btn" data-id="${upgrade.id}" ${buyable ? '' : 'disabled'}>${label}</button>
         `;
@@ -859,20 +1366,24 @@ function buyUpgrade(upgrade) {
     sound.playCashRegister();
     setupShopUI();
     updateActiveUpgradesWidget();
+    syncStore3D();
+    sound.setAmbientState({ hasAmbientUpgrade: game.upgrades.has('ambient_system') });
 }
 
 function updateActiveUpgradesWidget() {
     const widget = document.getElementById('upgrades-widget');
     const list = document.getElementById('active-upgrades-list');
+    const countBadge = document.getElementById('upgrades-count-badge');
 
     if (game.upgrades.size > 0) {
         widget.classList.remove('hidden');
+        if (countBadge) countBadge.textContent = String(game.upgrades.size);
         list.innerHTML = '';
         shopUpgrades.forEach(upg => {
             if (game.upgrades.has(upg.id)) {
                 const tag = document.createElement('span');
                 tag.className = 'active-upgrade-tag';
-                tag.textContent = upg.name;
+                tag.innerHTML = `${iconSvg(upg.id, 14)}<span>${escapeHtml(upg.name)}</span>`;
                 list.appendChild(tag);
             }
         });
@@ -883,16 +1394,16 @@ function updateActiveUpgradesWidget() {
 
 function closeMonthlyModal() {
     document.getElementById('monthly-modal').classList.add('hidden');
-
+    syncBackgroundInert();
     if (startNextMonth(game, rng)) return finishGame();
-
+    updateInitiativeUI();
     renderGoalsBanner();
     updateDateUI();
     nextCard();
 }
 
 // ==========================================================================
-// ENDINGS
+// ENDINGS & LEADERBOARD
 // ==========================================================================
 function endingText(ending) {
     let text;
@@ -903,10 +1414,20 @@ function endingText(ending) {
     } else {
         text = 'Bir yılı görevden alınmadan bitirdin. Yıl sonu değerlendirmesinde adın "yılın mağazası" listesinde.';
     }
-    return `${text} ${motherLine(ending)}`;
+    const extra = storyEpilogueLine();
+    return extra ? `${text} ${motherLine(ending)} ${extra}` : `${text} ${motherLine(ending)}`;
 }
 
-// Anne kartlarındaki seçimler oyun sonunda bir satırla karşılık bulur.
+function storyEpilogueLine() {
+    const f = game.flags || {};
+    const notes = [];
+    if ((f.huseyin || 0) > 0) notes.push('Yan dükkândaki Hüseyin Abi hâlâ sabah çayını kapıdan uzatıyor.');
+    else if ((f.huseyin || 0) < 0) notes.push('Hüseyin Abi ile kapı önü soğukluğu yıl boyu sürdü.');
+    if ((f.stajyer || 0) > 0) notes.push('Yetiştirdiğin stajyer ise şubenin en hızlı yükselen yüzü oldu.');
+    if ((f.gizem_left || 0) > 0) notes.push('Gizem rakip mağazanın kampanya yüzü olarak yoluna devam etti.');
+    return notes.join(' ');
+}
+
 function motherLine(ending) {
     const anne = game.flags.anne || 0;
     const good = ending.type === 'promoted' || ending.type === 'year_complete';
@@ -925,6 +1446,9 @@ function motherLine(ending) {
 
 function finishGame() {
     ui.isOver = true;
+    ui.inReaction = false;
+    sound.setAmbientState({ inGame: false });
+
     const ending = game.ending;
     const success = ending.type === 'year_complete' || ending.type === 'promoted';
     const weeks = weeksServed(game);
@@ -933,7 +1457,6 @@ function finishGame() {
     if (ending.type === 'year_complete') triggerAchievementUnlock('legend');
     if (ending.type === 'promoted') triggerAchievementUnlock('promoted');
 
-    // 1 yetenek puanı her 10 hafta için
     const earnedPoints = Math.floor(weeks / 10);
     if (earnedPoints > 0) {
         const current = parseInt(localStorage.getItem('aura_talent_points') || '0', 10) + earnedPoints;
@@ -965,25 +1488,42 @@ function finishGame() {
     document.getElementById(`${prefix}-best`).textContent = `${ui.highScore.toLocaleString('tr-TR')} Puan`;
 
     if (success) {
+        document.getElementById('retirement-badge').textContent =
+            ending.type === 'promoted' ? 'TERFİ ONAYLANDI' : 'YIL TAMAMLANDI';
         document.getElementById('retirement-title').textContent =
             ending.type === 'promoted' ? 'Anne, Bölge Müdürü Oldum!' : 'Bir Yıl Tamam!';
         document.getElementById('retirement-age').textContent = `${game.upgrades.size} geliştirme`;
-        sound.playSuccess();
+        sound.playVictory();
     } else {
+        document.getElementById('gameover-badge').textContent =
+            ending.type === 'transferred' ? 'MERKEZE TAYİN' : 'GÖREV SONA ERDİ';
         document.getElementById('gameover-title').textContent =
             ending.type === 'transferred' ? 'Tayin Edildin' : 'Görevden Alındın';
         document.getElementById('gameover-months').textContent = `${game.month - 1} Ay`;
         sound.playGameOver();
     }
 
-    renderProgressionChart(`${prefix}-chart-container`);
     document.getElementById(success ? 'retirement-screen' : 'gameover-screen').classList.remove('hidden');
+    syncBackgroundInert();
+    renderProgressionChart(`${prefix}-chart-container`);
 }
 
-// Leaderboard storage logic (Supabase DB + local storage fallback)
+function renderMenuLeaderboard() {
+    const listElement = document.getElementById('menu-leaderboard-list');
+    if (!listElement) return;
+    listElement.innerHTML = '<li class="list-empty">Skorlar yükleniyor…</li>';
+    fetchGlobalLeaderboard().then(scores => {
+        if (!scores || scores.length === 0) scores = getLocalScores();
+        if (scores.length === 0) {
+            listElement.innerHTML = '<li class="list-empty">Henüz kayıtlı skor yok.</li>';
+            return;
+        }
+        renderScoreList(listElement, scores);
+    });
+}
+
 function saveLeaderboard(score) {
     const dateStr = new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: '2-digit' });
-
     let localScores = getLocalScores();
     localScores.push({
         name: sanitizeName(ui.playerName),
@@ -995,7 +1535,6 @@ function saveLeaderboard(score) {
     localScores.sort((a, b) => b.score - a.score);
     localScores = localScores.slice(0, 10);
     localStorage.setItem('game_leaderboard', JSON.stringify(localScores));
-
     saveGlobalLeaderboard(ui.playerName, score, ui.difficulty, ui.storeType);
 }
 
@@ -1003,20 +1542,17 @@ function renderLeaderboard() {
     const mainList = document.getElementById('leaderboard-list');
     const retirementList = document.getElementById('retirement-leaderboard-list');
     const loading = '<li class="list-empty">Skorlar yükleniyor…</li>';
-
     if (mainList) mainList.innerHTML = loading;
     if (retirementList) retirementList.innerHTML = loading;
 
     fetchGlobalLeaderboard().then(scores => {
         if (!scores || scores.length === 0) scores = getLocalScores();
-
         if (scores.length === 0) {
             const noScoreHtml = '<li class="list-empty">Henüz kayıtlı skor yok.</li>';
             if (mainList) mainList.innerHTML = noScoreHtml;
             if (retirementList) retirementList.innerHTML = noScoreHtml;
             return;
         }
-
         if (mainList) renderScoreList(mainList, scores);
         if (retirementList) renderScoreList(retirementList, scores);
     });
@@ -1026,7 +1562,6 @@ async function fetchGlobalLeaderboard() {
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
-
         const response = await fetch(`${SUPABASE_URL}/rest/v1/leaderboard?select=*&order=score.desc&limit=10`, {
             method: 'GET',
             headers: {
@@ -1036,7 +1571,6 @@ async function fetchGlobalLeaderboard() {
             signal: controller.signal
         });
         clearTimeout(timeoutId);
-
         if (!response.ok) throw new Error('Supabase response error');
         const data = await response.json();
         return Array.isArray(data) ? data.filter(isValidScoreEntry) : null;
@@ -1051,7 +1585,6 @@ async function saveGlobalLeaderboard(name, score, difficulty, storeType) {
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6000);
-
         const response = await fetch(`${SUPABASE_URL}/rest/v1/leaderboard`, {
             method: 'POST',
             headers: {
@@ -1095,7 +1628,7 @@ function renderScoreList(listElement, scores) {
         const name = escapeHtml(sanitizeName(entry.name));
         const score = Number.isFinite(Number(entry.score)) ? Number(entry.score) : 0;
         const date = escapeHtml(entry.date || '');
-        const storeLabel = STORE_LABELS[entry.store_type] || 'Yeni Açılan Mağaza';
+        const storeLabel = STORE_LABELS[entry.store_type] || 'Yeni Şube';
         const diffLabel = DIFFICULTY_LABELS[entry.difficulty] || 'Normal';
 
         item.innerHTML = `
@@ -1123,9 +1656,9 @@ function renderProgressionChart(containerId) {
         return;
     }
 
-    const width = container.clientWidth || 500;
+    const width = container.clientWidth || 460;
     const height = 180;
-    const padding = 20;
+    const padding = 24;
     const maxWeeks = data.length - 1;
 
     const getX = (week) => padding + (week / Math.max(1, maxWeeks)) * (width - 2 * padding);
@@ -1137,12 +1670,12 @@ function renderProgressionChart(containerId) {
     container.innerHTML = `
         <svg width="100%" height="100%" viewBox="0 0 ${width} ${height}" style="overflow: visible;">
             ${[0, 25, 50, 75, 100].map(v => `<line x1="${padding}" y1="${getY(v)}" x2="${width - padding}" y2="${getY(v)}" class="svg-grid-line" />`).join('')}
-            <text x="${padding - 5}" y="${getY(0) + 3}" text-anchor="end" class="svg-grid-text">0</text>
-            <text x="${padding - 5}" y="${getY(50) + 3}" text-anchor="end" class="svg-grid-text">50</text>
-            <text x="${padding - 5}" y="${getY(100) + 3}" text-anchor="end" class="svg-grid-text">100</text>
+            <text x="${padding - 6}" y="${getY(0) + 3}" text-anchor="end" class="svg-grid-text">0</text>
+            <text x="${padding - 6}" y="${getY(50) + 3}" text-anchor="end" class="svg-grid-text">50</text>
+            <text x="${padding - 6}" y="${getY(100) + 3}" text-anchor="end" class="svg-grid-text">100</text>
             <text x="${padding}" y="${height - 4}" text-anchor="start" class="svg-grid-text">Hafta 0</text>
             <text x="${width - padding}" y="${height - 4}" text-anchor="end" class="svg-grid-text">Hafta ${maxWeeks}</text>
-            ${STATS.map(stat => `<polyline fill="none" stroke="${colors[stat]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${line(stat)}" />`).join('')}
+            ${STATS.map(stat => `<polyline fill="none" stroke="${colors[stat]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${line(stat)}" />`).join('')}
         </svg>
     `;
 }

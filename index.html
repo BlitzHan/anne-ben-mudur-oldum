@@ -3,331 +3,565 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#F3EDE1">
-    <title>Anne Ben Müdür Oldum</title>
-    <meta name="description" content="Bir AVM teknoloji mağazasına müdür oldun. Bir yıl dayanabilecek misin?">
+    <meta name="theme-color" content="#111827">
+    <title>Anne Ben Müdür Oldum · Aura Store Yönetimi</title>
+    <meta name="description" content="Bir AVM teknoloji mağazasına müdür oldun. Bir yıl (48 hafta) dayanabilecek misin?">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/src/style.css">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231E2433%22/><text x=%2216%22 y=%2223%22 font-family=%22Georgia,serif%22 font-size=%2220%22 font-weight=%22700%22 text-anchor=%22middle%22 fill=%22%23F3EDE1%22>M</text></svg>">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23111827%22 stroke=%22%233B82F6%22 stroke-width=%222%22/><path d=%22M10 23L16 9l6 14M12.5 19h7%22 fill=%22none%22 stroke=%22%23F9FAFB%22 stroke-width=%222.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>">
 </head>
 <body>
 <div id="app">
 
     <!-- ===================== OYUN EKRANI ===================== -->
-    <main class="game">
-      <aside class="game-side">
+    <div class="game-shell" id="game-shell">
         <header class="topbar">
-            <div class="topbar-when">
-                <span id="game-date" class="topbar-date">Ay 1, Hafta 1</span>
-                <p class="topbar-sub" id="header-subtitle">Müdür: —</p>
+            <div class="brand-cluster">
+                <span class="brand-mark" id="brand-mark-icon"></span>
+                <span class="brand-title">Anne Ben Müdür Oldum</span>
             </div>
+
+            <div class="topbar-pills">
+                <div class="status-pill">
+                    <span id="game-date" class="mono">Ay 1, Hafta 1</span>
+                    <span class="pill-sep" aria-hidden="true">·</span>
+                    <span id="game-age" class="mono">1 / 48</span>
+                </div>
+                <div class="status-pill subtle" id="header-subtitle">Müdür: —</div>
+                <div class="status-pill subtle">
+                    <span>Rekor</span>
+                    <strong id="high-score" class="mono">0 Puan</strong>
+                </div>
+            </div>
+
             <div class="topbar-actions">
-                <button id="sound-toggle" class="icon-btn" type="button" aria-label="Sesi kapat"></button>
-                <button id="restart-btn" class="icon-btn" type="button" aria-label="Yeniden başlat">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>
-                </button>
-                <button id="home-btn" class="icon-btn" type="button" aria-label="Ana menü">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
-                </button>
+                <button id="ambient-toggle" class="icon-btn" type="button" aria-label="Mağaza ambiyansını kapat" title="Mağaza müziği aç/kapat (B)"></button>
+                <button id="sound-toggle" class="icon-btn" type="button" aria-label="Sesi kapat" title="Ses efektleri aç/kapat (M)"></button>
+                <button id="journal-btn" class="icon-btn" type="button" aria-label="Mağaza günlüğü" title="Mağaza Günlüğü"><span id="journal-icon"></span><span id="journal-dot" class="icon-dot hidden" aria-hidden="true"></span></button>
+                <button id="rules-quick-btn" class="icon-btn" type="button" aria-label="Oyun kuralları" title="Nasıl oynanır"></button>
+                <button id="restart-btn" class="icon-btn" type="button" aria-label="Yeniden başlat" title="Yeniden başlat"></button>
+                <button id="home-btn" class="icon-btn" type="button" aria-label="Ana menü" title="Ana menü"></button>
             </div>
         </header>
 
-        <div class="progress-row">
-            <span class="mono">Hafta <span id="game-age">1 / 48</span></span>
-            <span class="mono">Rekor <span id="high-score">0 Puan</span></span>
-        </div>
-
-        <!-- Dört gösterge: iki ucu da tehlikeli -->
-        <section class="gauges" aria-label="Mağaza durumu">
-            <div class="gauge" id="stat-staff-card">
-                <div class="gauge-tank">
-                    <div id="stat-staff-bar" class="gauge-fill" style="height: 55%"></div>
-                    <div class="gauge-edge top"></div><div class="gauge-edge bottom"></div>
-                    <svg class="gauge-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.8.3 5 2 5 4.8"/></svg>
-                </div>
-                <span class="gauge-label">Personel <span id="stat-staff-val" class="gauge-val">55</span></span>
-                <div class="stat-indicator" id="ind-staff"></div>
-            </div>
-            <div class="gauge" id="stat-customer-card">
-                <div class="gauge-tank">
-                    <div id="stat-customer-bar" class="gauge-fill" style="height: 55%"></div>
-                    <div class="gauge-edge top"></div><div class="gauge-edge bottom"></div>
-                    <svg class="gauge-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></svg>
-                </div>
-                <span class="gauge-label">Müşteri <span id="stat-customer-val" class="gauge-val">55</span></span>
-                <div class="stat-indicator" id="ind-customer"></div>
-            </div>
-            <div class="gauge" id="stat-hq-card">
-                <div class="gauge-tank">
-                    <div id="stat-hq-bar" class="gauge-fill" style="height: 50%"></div>
-                    <div class="gauge-edge top"></div><div class="gauge-edge bottom"></div>
-                    <svg class="gauge-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5h4l-1 3h-2z"/><path d="M11 6.5l-2 8.5 3 5 3-5-2-8.5"/></svg>
-                </div>
-                <span class="gauge-label">Bölge <span id="stat-hq-val" class="gauge-val">50</span></span>
-                <div class="stat-indicator" id="ind-hq"></div>
-            </div>
-            <div class="gauge" id="stat-finance-card">
-                <div class="gauge-tank">
-                    <div id="stat-finance-bar" class="gauge-fill" style="height: 50%"></div>
-                    <div class="gauge-edge top"></div><div class="gauge-edge bottom"></div>
-                    <svg class="gauge-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="9" rx="1"/><path d="M6 11V5h8v6"/><path d="M8.5 8h3"/><path d="M7 15.5h2M11 15.5h2M15 15.5h2"/></svg>
-                </div>
-                <span class="gauge-label">Kasa <span id="stat-finance-val" class="gauge-val">50</span></span>
-                <div class="stat-indicator" id="ind-finance"></div>
-            </div>
-        </section>
-
-        <div id="target-alert-banner" class="note hidden">
-            <span class="note-from">Bölge'den not · bu ayın hedefi</span>
-            <p id="target-description" class="note-text"></p>
-        </div>
-
-        <div id="campaign-banner" class="campaign-banner hidden">
-            <span class="campaign-title" id="campaign-banner-title">Kampanya</span>
-            <span id="campaign-banner-desc" class="campaign-desc"></span>
-        </div>
-
-        <section class="upgrades-widget hidden" id="upgrades-widget">
-            <span class="mono">Mağazada kurulu</span>
-            <div class="upgrade-tags" id="active-upgrades-list"></div>
-        </section>
-      </aside>
-
-        <!-- Olay kartı: ekip grubuna düşen mesaj -->
-        <section class="event-card" id="event-card" aria-live="polite">
-            <div class="thread-meta">
-                <span class="rule"></span>
-                <span id="card-tag" class="mono">mağaza ekibi</span>
-                <span class="rule"></span>
-            </div>
-            <div class="message">
-                <div class="avatar" id="card-npc-avatar" aria-hidden="true">M</div>
-                <div class="message-main" id="card-npc-badge">
-                    <div class="message-from">
-                        <strong id="card-npc-name">Mağaza</strong>
-                        <span id="card-npc-title">—</span>
-                    </div>
-                    <div class="bubble">
-                        <h2 id="card-title" class="bubble-title">Yükleniyor…</h2>
-                        <p id="card-desc" class="bubble-text"></p>
+        <!-- Dört Gösterge: 0 ve 100 iki ucu da tehlikeli -->
+        <section class="kpi-strip" aria-label="Mağaza durumu göstergeleri">
+            <article class="kpi-card" id="stat-staff-card">
+                <div class="kpi-head">
+                    <span class="kpi-name"><span class="kpi-icon" id="kpi-icon-staff"></span>Personel</span>
+                    <div class="kpi-numbers">
+                        <span class="kpi-delta" id="delta-staff" aria-hidden="true"></span>
+                        <span class="kpi-val mono" id="stat-staff-val">55</span>
                     </div>
                 </div>
-            </div>
-            <p class="reply-hint mono">Cevabın · <span class="hint-dot mag-1"></span> hafif <span class="hint-dot mag-2"></span> sert, yönü sen bul</p>
-            <div class="choices" id="choices-container"></div>
-        </section>
-    </main>
-
-    <!-- ===================== GİRİŞ: ATAMA YAZISI ===================== -->
-    <div id="welcome-screen" class="sheet-overlay">
-        <div class="sheet">
-
-            <div id="menu-main" class="panel panel-wide">
-                <div class="letterhead mono">
-                    <span>AVM Şubeleri Bölge Müdürlüğü</span>
-                    <span>Sayı: 2026/047</span>
+                <div class="kpi-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55" id="stat-staff-track">
+                    <span class="kpi-cap cap-low" title="0: Toplu istifa"></span>
+                    <div class="kpi-fill" id="stat-staff-bar" style="width: 55%"></div>
+                    <span class="kpi-marker" id="stat-staff-marker" style="left: 55%"></span>
+                    <span class="kpi-cap cap-high" title="100: Disiplin kaybı"></span>
                 </div>
-                <h1 class="hero-title">Anne, ben müdür oldum.</h1>
-                <div class="letter">
-                    <p class="mono letter-subject">Konu: Mağaza müdürü ataması</p>
-                    <p>Bir AVM'deki teknoloji mağazamıza müdür olarak atanmanız uygun görülmüştür. Ekibe, müşteriye, bölgeye ve kasaya karşı bir yıl boyunca sorumlusunuz.</p>
-                    <p>Bunlardan birini sıfırlarsanız da, fazla şımartırsanız da görevinize son verilir.</p>
-                    <div class="signature">
-                        <div class="stamp" aria-hidden="true"><span>BÖLGE</span><strong>ATANDI</strong><span>2026</span></div>
-                        <div class="signer">
-                            <span class="signer-hand">B. Dikyar</span>
-                            <span class="signer-name">Batıkan Dikyar, Bölge Müdürü</span>
+                <div class="kpi-foot">
+                    <span class="mono">0</span>
+                    <div class="stat-indicator" id="ind-staff"></div>
+                    <span class="mono">100</span>
+                </div>
+            </article>
+
+            <article class="kpi-card" id="stat-customer-card">
+                <div class="kpi-head">
+                    <span class="kpi-name"><span class="kpi-icon" id="kpi-icon-customer"></span>Müşteri</span>
+                    <div class="kpi-numbers">
+                        <span class="kpi-delta" id="delta-customer" aria-hidden="true"></span>
+                        <span class="kpi-val mono" id="stat-customer-val">55</span>
+                    </div>
+                </div>
+                <div class="kpi-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55" id="stat-customer-track">
+                    <span class="kpi-cap cap-low" title="0: Boykot"></span>
+                    <div class="kpi-fill" id="stat-customer-bar" style="width: 55%"></div>
+                    <span class="kpi-marker" id="stat-customer-marker" style="left: 55%"></span>
+                    <span class="kpi-cap cap-high" title="100: Kâr erimesi"></span>
+                </div>
+                <div class="kpi-foot">
+                    <span class="mono">0</span>
+                    <div class="stat-indicator" id="ind-customer"></div>
+                    <span class="mono">100</span>
+                </div>
+            </article>
+
+            <article class="kpi-card" id="stat-hq-card">
+                <div class="kpi-head">
+                    <span class="kpi-name"><span class="kpi-icon" id="kpi-icon-hq"></span>Bölge</span>
+                    <div class="kpi-numbers">
+                        <span class="kpi-delta" id="delta-hq" aria-hidden="true"></span>
+                        <span class="kpi-val mono" id="stat-hq-val">50</span>
+                    </div>
+                </div>
+                <div class="kpi-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" id="stat-hq-track">
+                    <span class="kpi-cap cap-low" title="0: Kovulma"></span>
+                    <div class="kpi-fill" id="stat-hq-bar" style="width: 50%"></div>
+                    <span class="kpi-marker" id="stat-hq-marker" style="left: 50%"></span>
+                    <span class="kpi-cap cap-high" title="100: Terfi veya tayin"></span>
+                </div>
+                <div class="kpi-foot">
+                    <span class="mono">0</span>
+                    <div class="stat-indicator" id="ind-hq"></div>
+                    <span class="mono">100</span>
+                </div>
+            </article>
+
+            <article class="kpi-card" id="stat-finance-card">
+                <div class="kpi-head">
+                    <span class="kpi-name"><span class="kpi-icon" id="kpi-icon-finance"></span>Kasa</span>
+                    <div class="kpi-numbers">
+                        <span class="kpi-delta" id="delta-finance" aria-hidden="true"></span>
+                        <span class="kpi-val mono" id="stat-finance-val">50</span>
+                    </div>
+                </div>
+                <div class="kpi-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" id="stat-finance-track">
+                    <span class="kpi-cap cap-low" title="0: İflas"></span>
+                    <div class="kpi-fill" id="stat-finance-bar" style="width: 50%"></div>
+                    <span class="kpi-marker" id="stat-finance-marker" style="left: 50%"></span>
+                    <span class="kpi-cap cap-high" title="100: Yatırımsızlık denetimi"></span>
+                </div>
+                <div class="kpi-foot">
+                    <span class="mono">0</span>
+                    <div class="stat-indicator" id="ind-finance"></div>
+                    <span class="mono">100</span>
+                </div>
+            </article>
+        </section>
+
+        <!-- Ana Sahne: Solda 3D Aura Store + Hedef + Geliştirmeler, Sağda Karar Kartı -->
+        <main class="stage-grid">
+            <aside class="stage-left">
+                <section class="store-viewport-card" aria-label="Canlı 3D Aura Store görünümü">
+                    <div class="store-viewport-bar">
+                        <span class="store-viewport-name mono">AURA STORE · 3D CANLI</span>
+                        <div class="store-viewport-controls">
+                            <span id="campaign-badge" class="campaign-pill hidden"></span>
+                            <button id="toggle-3d-btn" class="compact-btn" type="button" aria-expanded="true">Gizle</button>
+                        </div>
+                    </div>
+                    <div id="store-3d-host" class="store-3d-host"></div>
+                    <div id="campaign-banner" class="campaign-strip hidden">
+                        <strong id="campaign-banner-title">Kampanya</strong>
+                        <span id="campaign-banner-desc"></span>
+                    </div>
+                </section>
+
+                <section id="target-alert-banner" class="panel-card goal-panel hidden" aria-label="Aylık hedefler">
+                    <div class="panel-card-head">
+                        <h2>Aylık Hedef</h2>
+                        <span class="mono" id="goal-month-badge">Ay 1</span>
+                    </div>
+                    <div id="target-description" class="goal-rows"></div>
+                </section>
+
+                <div id="initiative-bar" class="initiative-bar hidden">
+                    <button id="initiative-btn" class="initiative-btn" type="button">
+                        <span class="initiative-btn-left">
+                            <span id="initiative-icon" class="initiative-icon" aria-hidden="true"></span>
+                            <span>Müdür İnisiyatifi</span>
+                        </span>
+                        <span id="initiative-badge" class="initiative-badge mono">1 hak</span>
+                    </button>
+                </div>
+
+                <section id="upgrades-widget" class="panel-card upgrades-panel hidden" aria-label="Mağazada kurulu geliştirmeler">
+                    <div class="panel-card-head">
+                        <h2>Kurulu Geliştirmeler</h2>
+                        <span class="mono" id="upgrades-count-badge">0</span>
+                    </div>
+                    <div class="upgrade-tags" id="active-upgrades-list"></div>
+                </section>
+            </aside>
+
+            <section class="decision-card" id="event-card" aria-live="polite">
+                <div class="speaker-row">
+                    <div class="portrait-wrap" id="portrait-wrap">
+                        <canvas id="card-portrait" width="160" height="160" aria-hidden="true"></canvas>
+                    </div>
+                    <div class="speaker-meta">
+                        <div class="speaker-name-line">
+                            <strong id="card-npc-name">Mağaza</strong>
+                            <span id="card-tag" class="category-pill mono">operasyon</span>
+                        </div>
+                        <span id="card-npc-title" class="speaker-role">—</span>
+                    </div>
+                </div>
+
+                <div class="event-body">
+                    <h1 id="card-title" class="event-title">Yükleniyor…</h1>
+                    <p id="card-desc" class="event-desc"></p>
+                </div>
+
+                <div class="choices-wrap" id="choices-wrap">
+                    <div class="reply-hint-row">
+                        <span class="reply-hint" id="reply-hint-text">Cevabın · hangi barların ne kadar oynayacağını gösterir</span>
+                        <span class="kbd-hint mono" aria-hidden="true">Kısayol: A / B / C</span>
+                    </div>
+                    <div class="choices" id="choices-container"></div>
+                </div>
+
+                <div class="reaction-view hidden" id="reaction-view">
+                    <div class="reaction-player" id="reaction-player-choice"></div>
+                    <div class="reaction-reply-box">
+                        <p id="reaction-reply-text" class="reaction-reply-text"></p>
+                    </div>
+                    <div class="reaction-meta-row">
+                        <div id="reaction-deltas" class="reaction-deltas"></div>
+                        <span id="reaction-chain-tag" class="reaction-chain-tag hidden">Gelişme tetiklendi</span>
+                    </div>
+                    <button id="next-week-btn" class="btn-primary" type="button">Sonraki Hafta</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================== GİRİŞ: KOMUTA MERKEZİ ===================== -->
+    <div id="welcome-screen" class="overlay-screen">
+        <div class="overlay-shell">
+
+            <div id="menu-main" class="welcome-grid">
+                <div class="welcome-hero">
+                    <h1 class="hero-title">Anne, ben müdür oldum.</h1>
+                    <p class="hero-lead">Bir AVM Aura teknoloji mağazasına müdür atandın. 48 hafta boyunca personeli, müşteriyi, bölgeyi ve kasayı 0 ile 100 arasında dengede tut.</p>
+
+                    <div class="hero-actions">
+                        <button id="start-game-btn" class="btn-primary" type="button">İşe Başla</button>
+                        <div class="menu-nav-row" role="navigation" aria-label="Menü">
+                            <button id="rules-btn" class="btn-ghost" type="button">Nasıl Oynanır</button>
+                            <button id="leaderboard-btn" class="btn-ghost" type="button">Sıralama</button>
+                            <button id="achievements-btn" class="btn-ghost" type="button">Rozetler</button>
+                            <button id="talents-btn" class="btn-ghost" type="button">Yetenekler</button>
                         </div>
                     </div>
                 </div>
-                <button id="start-game-btn" class="btn-primary" type="button">İşe başla</button>
-                <nav class="text-links" aria-label="Menü">
-                    <button id="rules-btn" type="button">Nasıl oynanır</button>
-                    <button id="leaderboard-btn" type="button">Sıralama</button>
-                    <button id="achievements-btn" type="button">Rozetler</button>
-                    <button id="talents-btn" type="button">Yetenekler</button>
-                </nav>
+
+                <div class="welcome-briefing">
+                    <div class="briefing-head">
+                        <h2>Mağaza Yönetim Özeti</h2>
+                        <span class="mono">1 YIL · 48 HAFTA</span>
+                    </div>
+                    <div class="briefing-stats">
+                        <div class="briefing-row">
+                            <strong>4 Denge Barı · İki Uç da Tehlikeli</strong>
+                            <span>Herhangi biri %0'a düşerse de, %100'e vurursa da görevin biter.</span>
+                        </div>
+                        <div class="briefing-row">
+                            <strong>Bölge Müdürlüğü Terfisi</strong>
+                            <span>24. haftadan sonra tüm barlar ≥ %40 iken Bölge %100 olursa terfi edersin.</span>
+                        </div>
+                        <div class="briefing-row">
+                            <strong>Sezon Kampanyaları &amp; AVM Mağazası</strong>
+                            <span>Black Friday, Yılbaşı, Denetim ve ay sonu bütçenle 13 kalıcı geliştirme.</span>
+                        </div>
+                        <div class="briefing-row">
+                            <strong>Annenin Telefonları</strong>
+                            <span>Evden gelen aramalardaki tavrın yıl sonundaki final cümleni belirler.</span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <div id="menu-setup" class="panel hidden">
-                <div class="letterhead mono">
-                    <span>Atama formu</span>
-                    <span>Sayfa 2/2</span>
+            <!-- Kurulum Formu -->
+            <div id="menu-setup" class="modal-panel hidden">
+                <div class="modal-head">
+                    <h2>Atama Ayarları</h2>
+                    <span class="mono">ŞUBE VE ZORLUK SEÇİMİ</span>
                 </div>
-                <div class="letter">
-                    <label for="setup-name" class="name-line">
-                        <span>Sayın</span>
-                        <input type="text" id="setup-name" placeholder="adın" maxlength="20" autocomplete="off">
-                    </label>
-                    <div class="name-tools">
-                        <span id="setup-name-error" class="field-error hidden">Atama yazısına bir isim lazım.</span>
-                        <button id="setup-random-name-btn" type="button" class="link-btn">Rastgele isim</button>
+
+                <div class="setup-body">
+                    <div class="field-group">
+                        <label for="setup-name" class="field-label">Müdür Adı</label>
+                        <div class="name-input-row">
+                            <input type="text" id="setup-name" placeholder="Örn: Batıkan Bey" maxlength="20" autocomplete="off">
+                            <button id="setup-random-name-btn" type="button" class="btn-secondary compact">Rastgele</button>
+                        </div>
+                        <span id="setup-name-error" class="field-error hidden">Atama için bir müdür adı girmelisin.</span>
                     </div>
 
-                    <fieldset class="choice-list">
-                        <legend class="mono">Şube</legend>
-                        <label><input type="radio" name="store-type" value="new_store" checked><span><strong>Yeni açılan şube</strong><small>Ekip hevesli, moral kaybı az. Tecrübesizlik müşteri ve kasada pahalıya patlar.</small></span></label>
-                        <label><input type="radio" name="store-type" value="old_store"><span><strong>Köklü şube</strong><small>Ekip usta, moral kaybı az. Müşteri huysuz, kayıplar büyük.</small></span></label>
-                        <label><input type="radio" name="store-type" value="near_hq"><span><strong>Merkeze yakın şube</strong><small>Ciro yüksek, kasa hızlı dolar. Gözler üstünde, Bölge çabuk bozulur.</small></span></label>
+                    <fieldset class="field-group">
+                        <legend class="field-label">Şube Profili</legend>
+                        <div class="radio-stack">
+                            <label class="radio-card">
+                                <input type="radio" name="store-type" value="new_store" checked>
+                                <span class="radio-card-body">
+                                    <strong>Yeni açılan şube</strong>
+                                    <small>Ekip hevesli, moral kaybı %20 az. Tecrübesizlik müşteri ve kasada kaybı %20 artırır.</small>
+                                </span>
+                            </label>
+                            <label class="radio-card">
+                                <input type="radio" name="store-type" value="old_store">
+                                <span class="radio-card-body">
+                                    <strong>Köklü şube</strong>
+                                    <small>Ekip usta, moral kaybı %20 az. Müşteri beklentisi yüksek, müşteri kaybı %20 fazla.</small>
+                                </span>
+                            </label>
+                            <label class="radio-card">
+                                <input type="radio" name="store-type" value="near_hq">
+                                <span class="radio-card-body">
+                                    <strong>Merkeze yakın şube</strong>
+                                    <small>Ciro yüksek, kasa kazancı %20 fazla. Gözler üstünde, Bölge kaybı %20 fazla.</small>
+                                </span>
+                            </label>
+                        </div>
                     </fieldset>
 
-                    <fieldset class="segmented">
-                        <legend class="mono">Zorluk</legend>
-                        <label><input type="radio" name="difficulty" value="easy"><span>Kolay</span></label>
-                        <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
-                        <label><input type="radio" name="difficulty" value="hard"><span>Zor</span></label>
+                    <fieldset class="field-group">
+                        <legend class="field-label">Zorluk Seviyesi</legend>
+                        <div class="segmented" role="radiogroup">
+                            <label><input type="radio" name="difficulty" value="easy"><span>Kolay</span></label>
+                            <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+                            <label><input type="radio" name="difficulty" value="hard"><span>Zor</span></label>
+                        </div>
+                        <p class="fine-print">Kolay: yön okları + etki şiddeti. Normal: sadece hafif/sert noktalar. Zor: sadece etkilenecek bar isimleri.</p>
                     </fieldset>
-                    <p class="fine-print">Kolay: yön okları görünür. Normal: sadece hafif/sert noktalar. Zor: sadece hangi barların etkileneceği.</p>
                 </div>
-                <div class="btn-row">
+
+                <div class="modal-actions">
                     <button id="setup-back-btn" class="btn-secondary" type="button">Geri</button>
-                    <button id="setup-start-btn" class="btn-primary" type="button">Atamayı kabul et</button>
+                    <button id="setup-start-btn" class="btn-primary" type="button">Atamayı Kabul Et</button>
                 </div>
             </div>
 
-            <div id="menu-rules" class="panel hidden">
-                <h2 class="panel-title">Nasıl oynanır</h2>
-                <div class="letter prose">
-                    <p>Bir AVM'deki teknoloji mağazasına müdür olarak atandın. Görevin bir yıl (48 hafta) boyunca mağazayı ayakta tutmak.</p>
-                    <h3>Dört bar, iki uç</h3>
-                    <ul>
+            <!-- Kurallar -->
+            <div id="menu-rules" class="modal-panel hidden">
+                <div class="modal-head">
+                    <h2>Nasıl Oynanır</h2>
+                    <span class="mono">48 HAFTALIK REHBER</span>
+                </div>
+                <div class="rules-content">
+                    <p>Bir AVM'deki Aura teknoloji mağazasına müdür olarak atandın. Görevin 12 ay (48 hafta) boyunca mağazayı ayakta tutmak.</p>
+                    <h3>Dört Bar, İki Uç</h3>
+                    <ul class="rules-list">
                         <li><strong>Personel:</strong> Sıfırlanırsa ekip istifa eder. Tavana vurursa ekip şımarır, düzen kalmaz.</li>
                         <li><strong>Müşteri:</strong> Sıfırlanırsa boykot başlar. Tavana vurursa her şeye evet demişsindir, kâr kalmaz.</li>
-                        <li><strong>Bölge:</strong> Sıfırlanırsa kovulursun. Tavana vurursa terfi edersin, ama sadece 6. aydan sonra ve diğer barlar %40'ın üstündeyse. Yoksa merkez ofise tayin edilirsin.</li>
+                        <li><strong>Bölge:</strong> Sıfırlanırsa kovulursun. Tavana vurursa terfi edersin — ancak 6. aydan sonra ve diğer tüm barlar ≥ %40 ise; yoksa merkeze tayin edilirsin.</li>
                         <li><strong>Kasa:</strong> Sıfırlanırsa iflas. Tavana vurursa hiç yatırım yapmamışsın demektir, denetime alınırsın.</li>
                     </ul>
-                    <h3>İpuçları</h3>
-                    <p>Cevapların altında hangi barın ne kadar oynayacağı görünür: küçük nokta hafif, büyük nokta sert. Yönünü hikâyeden sen çıkarırsın.</p>
-                    <p>Kira ve maaşlar yüzünden kasa zaman zaman kendiliğinden erir. Her ay Bölge sana hedef verir; tutarsa Bölge memnun olur ve prim gelir, kaçarsa Bölge'den puan gider.</p>
-                    <p>Ay sonunda kasanın durumuna göre geliştirme bütçesi (₺) gelir. Ayda bir geliştirme alabilirsin; bazılarının aylık bakım gideri vardır.</p>
+                    <h3>İpuçları &amp; Aylık Döngü</h3>
+                    <p>Seçeneklerdeki noktalar etkinin şiddetini (küçük = hafif, büyük = sert) gösterir; yönünü Normal ve Zor modda hikâyeden çıkarırsın. Kira ve yıpranma nedeniyle barlar zamanla hafifçe düşebilir.</p>
+                    <p>Her ay Bölge sana 1–3 hedef verir. Ay sonunda kasanın durumuna göre geliştirme bütçesi (₺) alırsın; ayda en fazla bir geliştirme seçebilirsin.</p>
                 </div>
                 <button id="rules-back-btn" class="btn-secondary" type="button">Geri</button>
             </div>
 
-            <div id="menu-leaderboard-panel" class="panel hidden">
-                <h2 class="panel-title">Sıralama</h2>
+            <!-- Liderlik Tablosu -->
+            <div id="menu-leaderboard-panel" class="modal-panel hidden">
+                <div class="modal-head">
+                    <h2>Sıralama</h2>
+                    <span class="mono">KÜRESEL &amp; YEREL İLK 10</span>
+                </div>
                 <ol class="leaderboard-list" id="menu-leaderboard-list"></ol>
                 <button id="leaderboard-back-btn" class="btn-secondary" type="button">Geri</button>
             </div>
 
-            <div id="menu-achievements-panel" class="panel hidden">
-                <h2 class="panel-title">Rozetler</h2>
-                <p class="fine-print">Her rozet bir yetenek puanı kazandırır.</p>
+            <!-- Rozetler -->
+            <div id="menu-achievements-panel" class="modal-panel hidden">
+                <div class="modal-head">
+                    <h2>Rozetler</h2>
+                    <span class="mono">HER ROZET +1 YETENEK PUANI</span>
+                </div>
                 <div class="stack-list" id="achievements-list"></div>
                 <button id="achievements-back-btn" class="btn-secondary" type="button">Geri</button>
             </div>
 
-            <div id="menu-talents-panel" class="panel hidden">
-                <h2 class="panel-title">Yetenekler</h2>
-                <p class="fine-print">Rozetlerden ve her 10 haftadan puan kazanırsın. Yetenekler puana eklenmez, sadece işini kolaylaştırır.</p>
-                <div class="points-line"><span class="mono">Puanın</span><strong id="talent-points-count">0</strong></div>
+            <!-- Yetenekler -->
+            <div id="menu-talents-panel" class="modal-panel hidden">
+                <div class="modal-head">
+                    <h2>Yetenekler</h2>
+                    <div class="points-pill">
+                        <span class="mono">Puanın</span>
+                        <strong id="talent-points-count" class="mono">0</strong>
+                    </div>
+                </div>
+                <p class="fine-print">Rozetlerden ve hayatta kaldığın her 10 haftadan yetenek puanı kazanırsın.</p>
                 <div class="stack-list" id="talents-list"></div>
-                <div class="btn-row">
-                    <button id="talents-reset-btn" class="btn-secondary" type="button">Puanları geri al</button>
+                <div class="modal-actions">
+                    <button id="talents-reset-btn" class="btn-secondary" type="button">Puanları Geri Al</button>
                     <button id="talents-back-btn" class="btn-primary" type="button">Tamam</button>
                 </div>
             </div>
+
         </div>
     </div>
 
-    <!-- ===================== AY SONU FİŞİ ===================== -->
-    <div id="monthly-modal" class="sheet-overlay counter hidden">
-        <div class="sheet sheet-month">
-            <div class="receipt">
-                <div class="receipt-head">
-                    <h2 id="modal-month-name" class="receipt-title">Ay sonu raporu</h2>
-                    <span class="mono">ŞUBE 047</span>
-                </div>
-                <div class="receipt-cut"></div>
-
-                <div class="receipt-stats">
-                    <div class="receipt-row"><span>Personel</span><span class="mini-bar"><span id="modal-stat-staff-bar"></span></span><span id="modal-stat-staff-val">0</span></div>
-                    <div class="receipt-row"><span>Müşteri</span><span class="mini-bar"><span id="modal-stat-customer-bar"></span></span><span id="modal-stat-customer-val">0</span></div>
-                    <div class="receipt-row"><span>Bölge</span><span class="mini-bar"><span id="modal-stat-hq-bar"></span></span><span id="modal-stat-hq-val">0</span></div>
-                    <div class="receipt-row"><span>Kasa</span><span class="mini-bar"><span id="modal-stat-finance-bar"></span></span><span id="modal-stat-finance-val">0</span></div>
-                </div>
-                <div class="receipt-cut"></div>
-
-                <div id="goal-status-box" class="goal-status-box">
-                    <div class="receipt-row strong">
-                        <span id="goal-status-title">Hedefler</span>
-                        <span id="goal-reward-val"></span>
+    <!-- ===================== AY SONU RAPORU & MAĞAZA ===================== -->
+    <div id="monthly-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="modal-month-name">
+        <div class="overlay-shell wide">
+            <div class="monthly-layout">
+                <section class="modal-panel monthly-report">
+                    <div class="modal-head">
+                        <h2 id="modal-month-name">Ay Sonu Raporu</h2>
+                        <span class="mono" id="modal-branch-badge">Yeni Şube</span>
                     </div>
-                    <div id="goal-status-desc"></div>
-                </div>
-                <div class="receipt-cut"></div>
-                <div class="receipt-row total"><span>Geliştirme bütçesi</span><span id="shop-budget-val">₺0</span></div>
-            </div>
 
-            <div class="month-side">
-            <div class="coupons">
-                <span class="mono coupons-title">AVM'den bu ayın teklifleri · biri seçilebilir</span>
-                <div id="shop-items-list" class="coupon-list"></div>
-            </div>
+                    <div class="mini-stats">
+                        <div class="mini-stat-row"><span>Personel</span><span class="mini-bar"><span id="modal-stat-staff-bar"></span></span><span id="modal-stat-staff-val" class="mono">0%</span></div>
+                        <div class="mini-stat-row"><span>Müşteri</span><span class="mini-bar"><span id="modal-stat-customer-bar"></span></span><span id="modal-stat-customer-val" class="mono">0%</span></div>
+                        <div class="mini-stat-row"><span>Bölge</span><span class="mini-bar"><span id="modal-stat-hq-bar"></span></span><span id="modal-stat-hq-val" class="mono">0%</span></div>
+                        <div class="mini-stat-row"><span>Kasa</span><span class="mini-bar"><span id="modal-stat-finance-bar"></span></span><span id="modal-stat-finance-val" class="mono">0%</span></div>
+                    </div>
 
-            <button id="next-month-btn" class="btn-primary" type="button">Yeni aya geç</button>
+                    <div id="goal-status-box" class="goal-status-box">
+                        <div class="goal-status-top">
+                            <strong id="goal-status-title">Hedefler</strong>
+                            <span id="goal-reward-val" class="mono"></span>
+                        </div>
+                        <div id="goal-status-desc"></div>
+                    </div>
+
+                    <div class="budget-total-row">
+                        <span>Geliştirme Bütçesi</span>
+                        <strong id="shop-budget-val" class="mono">₺0</strong>
+                    </div>
+                </section>
+
+                <section class="modal-panel monthly-shop">
+                    <div class="modal-head">
+                        <h2>AVM Geliştirme Teklifleri</h2>
+                        <span class="mono">AYDA 1 SEÇİM HAKKI</span>
+                    </div>
+                    <div id="shop-items-list" class="shop-list"></div>
+                    <button id="next-month-btn" class="btn-primary" type="button">Yeni Aya Geç</button>
+                </section>
             </div>
         </div>
     </div>
 
-    <!-- ===================== SON: BAŞARI ===================== -->
-    <div id="retirement-screen" class="sheet-overlay hidden">
-        <div class="sheet sheet-ending">
-            <div class="letter ending">
-                <div class="ending-main">
-                <div class="stamp stamp-good" aria-hidden="true"><span>BÖLGE</span><strong>TEBRİKLER</strong><span>2026</span></div>
-                <h1 class="hero-title small" id="retirement-title">Bir yıl tamam!</h1>
-                <p id="retirement-reason" class="ending-text"></p>
-                <dl class="ending-stats">
-                    <div><dt>Görev süresi</dt><dd id="retirement-tenure">0 Hafta</dd></div>
-                    <div><dt>Mağazaya yatırım</dt><dd id="retirement-age">0 geliştirme</dd></div>
-                    <div><dt>Puan</dt><dd id="retirement-earned-score">0 Puan</dd></div>
-                    <div><dt>Rekorun</dt><dd id="retirement-best">0 Puan</dd></div>
-                </dl>
-                </div>
-                <div class="ending-side">
-                <h3 class="mono section-label">Hafta hafta mağaza</h3>
-                <div id="retirement-chart-container" class="chart"></div>
-                <div class="chart-legend mono"><span class="k-staff">Personel</span><span class="k-customer">Müşteri</span><span class="k-hq">Bölge</span><span class="k-finance">Kasa</span></div>
-                <h3 class="mono section-label">Sıralama</h3>
-                <ol class="leaderboard-list" id="retirement-leaderboard-list"></ol>
-                </div>
+    <!-- ===================== SON: BAŞARI / TERFİ ===================== -->
+    <div id="retirement-screen" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="retirement-title">
+        <div class="overlay-shell wide">
+            <div class="ending-layout">
+                <section class="modal-panel ending-summary">
+                    <div class="ending-badge good" id="retirement-badge">GÖREV TAMAMLANDI</div>
+                    <h1 class="hero-title compact" id="retirement-title">Bir Yıl Tamam!</h1>
+                    <p id="retirement-reason" class="ending-text"></p>
+                    <dl class="ending-stats">
+                        <div><dt>Görev süresi</dt><dd id="retirement-tenure" class="mono">0 Hafta</dd></div>
+                        <div><dt>Yatırım</dt><dd id="retirement-age" class="mono">0 geliştirme</dd></div>
+                        <div><dt>Puan</dt><dd id="retirement-earned-score" class="mono">0 Puan</dd></div>
+                        <div><dt>Rekorun</dt><dd id="retirement-best" class="mono">0 Puan</dd></div>
+                    </dl>
+                    <div class="modal-actions">
+                        <button id="retirement-home-btn" class="btn-secondary" type="button">Ana Menü</button>
+                        <button id="retirement-play-again-btn" class="btn-primary" type="button">Yeniden Atan</button>
+                    </div>
+                </section>
+
+                <section class="modal-panel ending-analytics">
+                    <h2>Hafta Hafta Mağaza</h2>
+                    <div id="retirement-chart-container" class="chart"></div>
+                    <div class="chart-legend mono"><span class="k-staff">Personel</span><span class="k-customer">Müşteri</span><span class="k-hq">Bölge</span><span class="k-finance">Kasa</span></div>
+                    <h2 class="sub-heading">Sıralama</h2>
+                    <ol class="leaderboard-list" id="retirement-leaderboard-list"></ol>
+                </section>
             </div>
-            <button id="retirement-play-again-btn" class="btn-primary" type="button">Yeniden atan</button>
         </div>
     </div>
 
-    <!-- ===================== SON: GÖREVDEN ALINMA ===================== -->
-    <div id="gameover-screen" class="sheet-overlay hidden">
-        <div class="sheet sheet-ending">
-            <div class="letter ending">
-                <div class="ending-main">
-                <div class="stamp" aria-hidden="true"><span>BÖLGE</span><strong>İPTAL</strong><span>2026</span></div>
-                <p class="mono letter-subject">Konu: Görevden alma</p>
-                <h1 class="hero-title small" id="gameover-title">Görevden alındın</h1>
-                <p id="gameover-reason" class="ending-text"></p>
-                <dl class="ending-stats">
-                    <div><dt>Dayandığın</dt><dd id="gameover-tenure">0 Hafta</dd></div>
-                    <div><dt>Tamamlanan ay</dt><dd id="gameover-months">0 Ay</dd></div>
-                    <div><dt>Puan</dt><dd id="gameover-earned-score">0 Puan</dd></div>
-                    <div><dt>Rekorun</dt><dd id="gameover-best">0 Puan</dd></div>
-                </dl>
-                </div>
-                <div class="ending-side">
-                <h3 class="mono section-label">Hafta hafta mağaza</h3>
-                <div id="gameover-chart-container" class="chart"></div>
-                <div class="chart-legend mono"><span class="k-staff">Personel</span><span class="k-customer">Müşteri</span><span class="k-hq">Bölge</span><span class="k-finance">Kasa</span></div>
-                <h3 class="mono section-label">Sıralama</h3>
-                <ol class="leaderboard-list" id="leaderboard-list"></ol>
-                </div>
+    <!-- ===================== SON: GÖREVDEN ALINMA / TAYİN ===================== -->
+    <div id="gameover-screen" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="overlay-shell wide">
+            <div class="ending-layout">
+                <section class="modal-panel ending-summary">
+                    <div class="ending-badge danger" id="gameover-badge">GÖREV SONA ERDİ</div>
+                    <h1 class="hero-title compact" id="gameover-title">Görevden Alındın</h1>
+                    <p id="gameover-reason" class="ending-text"></p>
+                    <dl class="ending-stats">
+                        <div><dt>Dayandığın</dt><dd id="gameover-tenure" class="mono">0 Hafta</dd></div>
+                        <div><dt>Tamamlanan ay</dt><dd id="gameover-months" class="mono">0 Ay</dd></div>
+                        <div><dt>Puan</dt><dd id="gameover-earned-score" class="mono">0 Puan</dd></div>
+                        <div><dt>Rekorun</dt><dd id="gameover-best" class="mono">0 Puan</dd></div>
+                    </dl>
+                    <div class="modal-actions">
+                        <button id="gameover-home-btn" class="btn-secondary" type="button">Ana Menü</button>
+                        <button id="play-again-btn" class="btn-primary" type="button">Başka Şubeye Başvur</button>
+                    </div>
+                </section>
+
+                <section class="modal-panel ending-analytics">
+                    <h2>Hafta Hafta Mağaza</h2>
+                    <div id="gameover-chart-container" class="chart"></div>
+                    <div class="chart-legend mono"><span class="k-staff">Personel</span><span class="k-customer">Müşteri</span><span class="k-hq">Bölge</span><span class="k-finance">Kasa</span></div>
+                    <h2 class="sub-heading">Sıralama</h2>
+                    <ol class="leaderboard-list" id="leaderboard-list"></ol>
+                </section>
             </div>
-            <button id="play-again-btn" class="btn-primary" type="button">Başka şubeye başvur</button>
         </div>
     </div>
+
+    <!-- ===================== HIZLI KURALLAR MODALI (OYUN İÇİ) ===================== -->
+    <div id="quick-rules-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="quick-rules-title">
+        <div class="overlay-shell narrow">
+            <div class="modal-panel">
+                <div class="modal-head">
+                    <h2 id="quick-rules-title">Oyun Kuralları</h2>
+                    <button id="quick-rules-close" class="icon-btn" type="button" aria-label="Kapat"></button>
+                </div>
+                <div class="rules-content">
+                    <p>Dört barın (Personel, Müşteri, Bölge, Kasa) hiçbirini <strong>%0</strong> veya <strong>%100</strong> seviyesine değdirme. Tek istisna: 24. haftadan sonra tüm barlar ≥ %40 iken Bölge %100 olursa Bölge Müdürü olarak terfi edersin.</p>
+                    <ul class="rules-list">
+                        <li><strong>Kolay:</strong> Seçenekler yön oku + etki şiddeti gösterir.</li>
+                        <li><strong>Normal:</strong> Küçük nokta hafif, büyük nokta sert etki gösterir; yönü hikâyeden çıkarırsın.</li>
+                        <li><strong>Zor:</strong> Sadece hangi barların etkileneceğini gösterir.</li>
+                        <li><strong>Müdür İnisiyatifi:</strong> Ayda 1 kez barları dengelemek için doğrudan hamle yapabilirsin.</li>
+                        <li><strong>Kısayollar:</strong> A/B/C veya 1/2/3 ile seç, Enter ile devam et, M ses, B mağaza müziği.</li>
+                    </ul>
+                </div>
+                <button id="quick-rules-ok" class="btn-primary" type="button">Oyuna Dön</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MÜDÜR İNİSİYATİFİ MODALI ===================== -->
+    <div id="initiative-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="initiative-modal-title">
+        <div class="overlay-shell narrow">
+            <div class="modal-panel">
+                <div class="modal-head">
+                    <h2 id="initiative-modal-title">Müdür İnisiyatifi</h2>
+                    <button id="initiative-close" class="icon-btn" type="button" aria-label="Kapat"></button>
+                </div>
+                <p class="fine-print">Her ay bir kez olay beklemeden mağaza dengesine müdahale edebilirsin. Etkiler anında uygulanır.</p>
+                <div id="initiative-list" class="initiative-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MAĞAZA GÜNLÜĞÜ MODALI ===================== -->
+    <div id="journal-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="journal-modal-title">
+        <div class="overlay-shell">
+            <div class="modal-panel journal-panel">
+                <div class="modal-head">
+                    <h2 id="journal-modal-title">Mağaza Günlüğü</h2>
+                    <button id="journal-close" class="icon-btn" type="button" aria-label="Kapat"></button>
+                </div>
+                <div id="journal-tags" class="journal-tags"></div>
+                <div id="journal-feed" class="journal-feed"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== ONAY MODALI ===================== -->
+    <div id="confirm-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="overlay-shell narrow">
+            <div class="modal-panel">
+                <div class="modal-head">
+                    <h2 id="confirm-title">Emin misin?</h2>
+                </div>
+                <p id="confirm-message" class="confirm-text"></p>
+                <div class="modal-actions">
+                    <button id="confirm-cancel-btn" class="btn-secondary" type="button">Vazgeç</button>
+                    <button id="confirm-ok-btn" class="btn-primary" type="button">Onayla</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
-
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

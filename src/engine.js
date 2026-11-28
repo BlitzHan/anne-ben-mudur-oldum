@@ -49,6 +49,34 @@ export const RULES = {
 export const STORE_TYPES = ['new_store', 'old_store', 'near_hq'];
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
 
+// Ayda bir kullanılabilen proaktif "Müdür İnisiyatifi" hamleleri.
+export const INITIATIVES = [
+    {
+        id: 'ekip_molasi',
+        name: 'Ekip Kahve & Teşekkür Molası',
+        desc: 'Vardiya arasında ekibe kısa nefes ve ikram ver. Moral yükselir, kasadan küçük gider çıkar.',
+        effect: { staff: 12, finance: -6 }
+    },
+    {
+        id: 'disiplin_kontrol',
+        name: 'Vardiya & Sayım Disiplini',
+        desc: 'Gevşeyen reyon düzenini sıkılaştır. Ekip hafif gerilir ama Bölge ve Kasa toparlanır.',
+        effect: { staff: -10, hq: 8, finance: 6 }
+    },
+    {
+        id: 'flas_teshir',
+        name: 'Teşhir & Karşılama Hamlesi',
+        desc: 'Girişte canlı demo ve karşılama ekibi kur. Müşteri canlanır, küçük bütçe ve efor ister.',
+        effect: { customer: 12, staff: -4, finance: -8 }
+    },
+    {
+        id: 'prosedur_denge',
+        name: 'İade & Prosedür Standardı',
+        desc: 'Aşırı tavizleri frenleyip kurala dön. Müşteri biraz soğur ama Bölge ve Kasa dengelenir.',
+        effect: { customer: -10, hq: 10, finance: 6 }
+    }
+];
+
 // ==========================================================================
 // RNG
 // ==========================================================================
@@ -107,6 +135,8 @@ export function newGame({ storeType = 'new_store', difficulty = 'normal', talent
         seenOnce: new Set(),    // once: true kartlar kariyerde bir kez gelir
         situationalSeen: {},    // durum kartı id -> son geldiği hafta
         lastSituationalWeek: -99,
+        initiativeUsedThisMonth: false,
+        journal: [],
         ending: null
     };
     if (state.talents.includes('quick_start')) {
@@ -214,8 +244,19 @@ export function drawEvent(state, rng) {
     if (!event) event = drawFromDeck(state, rng);
 
     if (event.once) state.seenOnce.add(event.id);
+
+    // Gizem rakibe geçtiyse sonraki kartlarda mesajı Can devralır.
+    if (state.flags.gizem_left > 0 && event.character?.name === 'Gizem' && event.id !== 'gizem_brand_deal') {
+        event = { ...event, character: { name: 'Can', title: 'Müdür yardımcısı' } };
+    }
+
     state.currentEvent = event;
     return event;
+}
+
+export function getAvailableOptions(state, event) {
+    if (!event || !Array.isArray(event.options)) return [];
+    return event.options.filter(opt => !opt.requiresUpgrade || state.upgrades.has(opt.requiresUpgrade));
 }
 
 // ==========================================================================
@@ -315,10 +356,11 @@ function recordFinalWeek(state) {
     state.history.push({ week: weeksServed(state) + 1, ...state.stats });
 }
 
-// Seçimi uygular. Dönüş: { deltas, hadLowStat, ending }
+// Seçimi uygular. Dönüş: { deltas, hadLowStat, ending, option, queued }
 export function applyChoice(state, optionIdx) {
     const event = state.currentEvent;
-    const option = event.options[optionIdx];
+    const options = getAvailableOptions(state, event);
+    const option = options[optionIdx] || options[0];
 
     state.nextChainCardId = option.nextChainCardId || null;
     Object.entries(option.flags || {}).forEach(([k, v]) => {
@@ -336,13 +378,81 @@ export function applyChoice(state, optionIdx) {
         applyDelta(state, stat, v);
     });
 
+    pushJournal(state, {
+        week: weeksServed(state) + 1,
+        type: 'choice',
+        title: event.title,
+        who: event.character?.name || 'Mağaza',
+        summary: option.text,
+        deltas
+    });
+
     if (state.activeCampaign === 'black_friday' && STATS.some(s => state.stats[s] < 20)) {
         state.blackFridayWarning = true;
     }
 
     state.ending = checkEnding(state);
     if (state.ending) recordFinalWeek(state);
-    return { deltas, hadLowStat, ending: state.ending };
+    return {
+        deltas,
+        hadLowStat,
+        ending: state.ending,
+        option,
+        queued: Boolean(option.nextChainCardId || option.queueEvent)
+    };
+}
+
+function pushJournal(state, entry) {
+    if (!Array.isArray(state.journal)) state.journal = [];
+    state.journal.unshift(entry);
+    if (state.journal.length > 24) state.journal.length = 24;
+}
+
+export function canUseInitiative(state) {
+    return Boolean(state && !state.ending && !state.initiativeUsedThisMonth);
+}
+
+export function applyInitiative(state, initiativeId) {
+    if (!canUseInitiative(state)) return null;
+    const initiative = INITIATIVES.find(i => i.id === initiativeId);
+    if (!initiative) return null;
+
+    const deltas = {};
+    STATS.forEach(stat => {
+        const d = initiative.effect[stat] || 0;
+        deltas[stat] = d;
+        if (d !== 0) applyDelta(state, stat, d);
+    });
+
+    state.initiativeUsedThisMonth = true;
+    pushJournal(state, {
+        week: weeksServed(state) + 1,
+        type: 'initiative',
+        title: initiative.name,
+        who: 'Müdür İnisiyatifi',
+        summary: initiative.desc,
+        deltas
+    });
+
+    state.ending = checkEnding(state);
+    if (state.ending) recordFinalWeek(state);
+    return { initiative, deltas, ending: state.ending };
+}
+
+export function getActiveStoryTags(state) {
+    if (!state) return [];
+    const tags = [];
+    const f = state.flags || {};
+    if ((f.anne || 0) >= 2) tags.push({ label: 'Annenle aran sıcak', tone: 'good' });
+    else if ((f.anne || 0) <= -2) tags.push({ label: 'Annen sitemli', tone: 'warn' });
+    if ((f.huseyin || 0) > 0) tags.push({ label: 'Hüseyin Abi ile dostluk', tone: 'good' });
+    else if ((f.huseyin || 0) < 0) tags.push({ label: 'Hüseyin Abi gergin', tone: 'warn' });
+    if ((f.gizem_left || 0) > 0) tags.push({ label: 'Gizem rakibe geçti', tone: 'danger' });
+    if ((f.stajyer || 0) > 0) tags.push({ label: 'Stajyer ekipte yetişiyor', tone: 'good' });
+    if (state.queuedEvents && state.queuedEvents.length > 0) {
+        tags.push({ label: `${state.queuedEvents.length} bekleyen gelişme`, tone: 'info' });
+    }
+    return tags;
 }
 
 // Haftayı kapatır: sabit giderler, yıpranma, kampanya sayacı, takvim.
@@ -485,6 +595,14 @@ export function buyUpgrade(state, upgrade) {
     state.budgetTl -= upgradeCostTl(state, upgrade);
     state.upgrades.add(upgrade.id);
     state.upgradesBoughtThisMonth += 1;
+    pushJournal(state, {
+        week: weeksServed(state),
+        type: 'upgrade',
+        title: upgrade.name,
+        who: 'AVM Geliştirmesi',
+        summary: upgrade.effectDesc,
+        deltas: null
+    });
     return true;
 }
 
@@ -492,6 +610,7 @@ export function buyUpgrade(state, upgrade) {
 export function startNextMonth(state, rng) {
     state.week = 1;
     state.month += 1;
+    state.initiativeUsedThisMonth = false;
     if (state.month > RULES.monthsPerCareer) {
         state.month = RULES.monthsPerCareer + 1;
         state.ending = { type: 'year_complete' };

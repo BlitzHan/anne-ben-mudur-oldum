@@ -70,7 +70,8 @@ export const events = [
         character: CAN,
         options: [
             { text: "Mesaiyi çift ödeyelim.", effect: { staff: 10, customer: 0, hq: 5, finance: -15 } },
-            { text: "Mesai bütçemiz yok, idare edeceğiz.", effect: { staff: -25, customer: 0, hq: 10, finance: 5 } }
+            { text: "Mesai bütçemiz yok, idare edeceğiz.", effect: { staff: -25, customer: 0, hq: 10, finance: 5 } },
+            { text: "Kahve istasyonunu açıp sandviç söyle, yarım gün de izin yaz.", effect: { staff: 14, customer: 0, hq: 8, finance: -5 }, requiresUpgrade: "coffee_machine" }
         ]
     },
     {
@@ -179,13 +180,14 @@ export const events = [
     },
     {
         id: "wrong_tag",
+        once: true,
         title: "6.000 liralık laptop",
         category: "MÜŞTERİ",
         desc: "Müdürüm, sistemde AuraBook Pro'nun fiyatı 60.000 yerine 6.000 girilmiş. Müşteri etiketin fotoğrafını çekmiş, \"Tüketici hakem heyetine giderim\" diyor.",
         character: SEMIH,
         options: [
             { text: "Hata bizim, 6.000'e ver.", effect: { staff: 10, customer: 25, hq: -25, finance: -25 } },
-            { text: "Sistem hatası, satışı iptal et.", effect: { staff: -5, customer: -20, hq: 15, finance: 10 } },
+            { text: "Sistem hatası, satışı iptal et.", effect: { staff: -5, customer: -20, hq: 15, finance: 10 }, queueEvent: { eventId: "wrong_tag_hakem", delayWeeks: 3 } },
             { text: "Özür dile, gönlünü yüklü bir hediye çekiyle al.", effect: { staff: 0, customer: 5, hq: -5, finance: -10 } }
         ]
     },
@@ -315,7 +317,8 @@ export const events = [
         character: GIZEM,
         options: [
             { text: "Aksesuarlarda indirim başlatalım, karşılık verelim.", effect: { staff: -5, customer: 20, hq: 10, finance: -20 } },
-            { text: "Biz indirim mağazası değiliz, bekleyelim.", effect: { staff: 5, customer: -15, hq: -5, finance: 10 } }
+            { text: "Biz indirim mağazası değiliz, bekleyelim.", effect: { staff: 5, customer: -15, hq: -5, finance: 10 } },
+            { text: "Kapıda ücretsiz Aura-VR deneyimi başlat, kalabalığı buraya çek.", effect: { staff: -5, customer: 18, hq: 10, finance: -4 }, requiresUpgrade: "vr_experience" }
         ]
     },
     {
@@ -326,17 +329,19 @@ export const events = [
         character: GIZEM,
         options: [
             { text: "Memnun müşterilere çekilişli yorum kampanyası yapalım.", effect: { staff: 0, customer: 15, hq: 5, finance: -10 } },
-            { text: "Mesai sonrası kalıp her kötü yoruma tek tek cevap yazalım.", effect: { staff: -10, customer: 10, hq: 5, finance: 0 } }
+            { text: "Mesai sonrası kalıp her kötü yoruma tek tek cevap yazalım.", effect: { staff: -10, customer: 10, hq: 5, finance: 0 } },
+            { text: "Şarj standında bekleyen memnun müşterilerden QR ile yorum iste.", effect: { staff: 0, customer: 14, hq: 8, finance: 0 }, requiresUpgrade: "charging_station" }
         ]
     },
     {
         id: "corporate_bulk_order",
+        once: true,
         title: "Otuz laptop, 60 gün vade",
         category: "SATIŞ",
         desc: "Müdürüm, bir şirket çalışanları için 30 AuraBook istiyor. Ama 60 gün vadeli ödeyeceklermiş, nakitte sıkışabiliriz.",
         character: SEMIH,
         options: [
-            { text: "Vadeyi kabul et, bölgeye rekor satışı bildir.", effect: { staff: 0, customer: 10, hq: 10, finance: -5 } },
+            { text: "Vadeyi kabul et, bölgeye rekor satışı bildir.", effect: { staff: 0, customer: 10, hq: 10, finance: -5 }, queueEvent: { eventId: "corporate_bulk_followup", delayWeeks: 4 } },
             { text: "\"Sadece peşin çalışıyoruz\" de.", effect: { staff: 0, customer: -5, hq: -10, finance: 5 } }
         ]
     },
@@ -423,13 +428,14 @@ export const events = [
     },
     {
         id: "teahouse_clash",
+        once: true,
         title: "Kahveciyle kavga",
         category: "EKİP",
         desc: "Müdür, sizin çocuklar yine benim kapının önünde sigara içip izmariti yere atmış. Müşterim içeri girmiyor. AVM'ye şikâyet edeceğim.",
         character: HUSEYIN,
         options: [
-            { text: "Haklısın abi. Ekibe kapı önünü yasaklıyorum.", effect: { staff: -20, customer: 5, hq: 10, finance: 0 } },
-            { text: "Kapının önü senin tapulu malın değil.", effect: { staff: 20, customer: -5, hq: -15, finance: 0 } }
+            { text: "Haklısın abi. Ekibe kapı önünü yasaklıyorum.", effect: { staff: -20, customer: 5, hq: 10, finance: 0 }, flags: { huseyin: 1 }, queueEvent: { eventId: "huseyin_baris", delayWeeks: 4 } },
+            { text: "Kapının önü senin tapulu malın değil.", effect: { staff: 20, customer: -5, hq: -15, finance: 0 }, flags: { huseyin: -1 }, queueEvent: { eventId: "huseyin_sikayet", delayWeeks: 3 } }
         ]
     },
     {
@@ -469,13 +475,14 @@ export const events = [
     },
     {
         id: "gizem_brand_deal",
+        once: true,
         title: "Gizem'e teklif",
         category: "EKİP",
         desc: "Müdürüm, açık konuşacağım: rakip marka reklam yüzü olmam için teklif verdi. Gidersem takipçilerimin çoğu da benimle gelir.",
         character: GIZEM,
         options: [
             { text: "Primini artıralım, kal.", effect: { staff: 15, customer: 5, hq: 0, finance: -15 } },
-            { text: "Yolun açık olsun.", effect: { staff: -10, customer: -15, hq: 5, finance: 0 } }
+            { text: "Yolun açık olsun.", effect: { staff: -10, customer: -15, hq: 5, finance: 0 }, flags: { gizem_left: 1 }, queueEvent: { eventId: "gizem_rakip_video", delayWeeks: 3 } }
         ]
     },
     {
@@ -514,12 +521,13 @@ export const events = [
     },
     {
         id: "stajyer",
+        once: true,
         title: "Meslek lisesi stajyeri",
         category: "EKİP",
         desc: "Müdürüm, meslek lisesinden bir stajyer gönderdiler. Çok hevesli ama kasaya da müşteriye de hiç dokunmamış.",
         character: CAN,
         options: [
-            { text: "Semih'in yanına ver, öğrensin.", effect: { staff: -5, customer: -5, hq: 10, finance: 0 } },
+            { text: "Semih'in yanına ver, öğrensin.", effect: { staff: -5, customer: -5, hq: 10, finance: 0 }, flags: { stajyer: 1 }, queueEvent: { eventId: "stajyer_yildiz", delayWeeks: 4 } },
             { text: "Depoda kutu açsın, kimseye yük olmasın.", effect: { staff: 5, customer: 0, hq: -10, finance: 5 } }
         ]
     },
@@ -592,7 +600,8 @@ export const events = [
         character: RAMAZAN,
         options: [
             { text: "Ekiple peşine düşün, yakalayın.", effect: { staff: -15, customer: -5, hq: 15, finance: 15 } },
-            { text: "Kimse koşmasın. Polisi ara, kayıtları ver.", effect: { staff: 15, customer: 0, hq: -10, finance: -15 } }
+            { text: "Kimse koşmasın. Polisi ara, kayıtları ver.", effect: { staff: 15, customer: 0, hq: -10, finance: -15 } },
+            { text: "Kimse koşmasın — iCam yüz kaydını anında AVM güvenliğine ilet.", effect: { staff: 8, customer: 5, hq: 10, finance: 6 }, requiresUpgrade: "security_cams" }
         ]
     },
     {
@@ -1066,6 +1075,79 @@ export const events = [
         options: [
             { text: "Hafta sonu herkese izin verelim.", effect: { staff: 20, customer: -5, hq: 0, finance: -5 } },
             { text: "Performans uyarısı yap.", effect: { staff: -20, customer: 0, hq: 10, finance: 0 } }
+        ]
+    },
+    {
+        id: "corporate_bulk_followup",
+        isChainCard: true,
+        title: "60 gün doldu, ödeme yok",
+        category: "SATIŞ",
+        desc: "Müdürüm, 30 laptop sattığımız şirketin vadesi doldu ama muhasebeleri telefonları açmıyor. Fatura kasada açık gözüküyor.",
+        character: CAN,
+        options: [
+            { text: "İhtarname çek, hukuk sürecini başlat.", effect: { staff: 0, customer: -5, hq: 5, finance: 15 } },
+            { text: "Taksit planı öner, ilişkiyi bozma.", effect: { staff: 0, customer: 10, hq: -5, finance: 5 } },
+            { text: "Batıkan Bey'e devret, merkez tahsil etsin.", effect: { staff: 5, customer: 0, hq: -12, finance: 12 } }
+        ]
+    },
+    {
+        id: "wrong_tag_hakem",
+        isChainCard: true,
+        title: "Hakem Heyeti tebligatı",
+        category: "BÖLGE",
+        desc: "Müdürüm, 6.000 liralık laptopu iptal ettiğimiz müşteri hakem heyetine gitmiş, tebligat geldi. Uzlaşırsak kapanır, yoksa örnek karar çıkar.",
+        character: BATIKAN,
+        options: [
+            { text: "Müşteriye hediye çeki verip dosyayı kapatalım.", effect: { staff: 0, customer: 10, hq: -5, finance: -12 } },
+            { text: "Hukuk ekibiyle savunma verelim, geri adım yok.", effect: { staff: 0, customer: -10, hq: 10, finance: -5 } }
+        ]
+    },
+    {
+        id: "huseyin_baris",
+        isChainCard: true,
+        title: "Hüseyin Abi'den çay-simit",
+        category: "EKİP",
+        desc: "Müdür, kapı önünü temiz tuttuğunuzdan beri işlerim açıldı. Tepsiyi getirdim, sabah çayınız benden. İstersen AVM toplantısında da şubenize destek olurum.",
+        character: HUSEYIN,
+        options: [
+            { text: "Sağ olasın abi, ekiple afiyetle içelim.", effect: { staff: 12, customer: 5, hq: 5, finance: 0 } },
+            { text: "Teşekkürler abi, sen müşterine bak; temizlik zaten görevimiz.", effect: { staff: 5, customer: 5, hq: 8, finance: 0 } }
+        ]
+    },
+    {
+        id: "huseyin_sikayet",
+        isChainCard: true,
+        title: "Koridor şikâyeti",
+        category: "GÜNLÜK OPERASYON",
+        desc: "Müdür Bey, yan dükkândaki Hüseyin Bey tutanak tutturmuş. Kapı önü ihlali için yönetim idari ceza yazdı.",
+        character: KEMAL,
+        options: [
+            { text: "Cezayı ödeyip Hüseyin Abi'yle arayı düzeltelim.", effect: { staff: -5, customer: 0, hq: 5, finance: -10 }, flags: { huseyin: 1 } },
+            { text: "Kamera kaydı iste, itiraz dilekçesi ver.", effect: { staff: 5, customer: -5, hq: -10, finance: -5 } }
+        ]
+    },
+    {
+        id: "stajyer_yildiz",
+        isChainCard: true,
+        title: "Stajyer rekor kırdı",
+        category: "EKİP",
+        desc: "Müdürüm, yanımıza verdiğin stajyer bu hafta üç aksesuar seti ve kasko paketi birden sattı! Çocuk resmen parlıyor.",
+        character: SEMIH,
+        options: [
+            { text: "Kasadan küçük bir teşvik primi yaz.", effect: { staff: 12, customer: 5, hq: 0, finance: -6 } },
+            { text: "Bölgeye övgü maili at, kadro için referans ol.", effect: { staff: 8, customer: 0, hq: 12, finance: 0 } }
+        ]
+    },
+    {
+        id: "gizem_rakip_video",
+        isChainCard: true,
+        title: "Gizem karşı mağazada yayında",
+        category: "PAZARLAMA",
+        desc: "Müdürüm, Gizem rakip mağazada \"Burada her şey yarı fiyatına\" videosu çekmiş, 400 bin izlenmeye koşuyor. Reyonda moraller bozuk.",
+        character: CAN,
+        options: [
+            { text: "Semih ve Enes'le gerçek teknik servis kalitemizi anlatan video çekelim.", effect: { staff: 5, customer: 12, hq: 5, finance: -5 } },
+            { text: "Takip etmeyelim, vitrine ve müşteriye odaklanalım.", effect: { staff: 5, customer: -5, hq: 5, finance: 5 } }
         ]
     }
 ];
