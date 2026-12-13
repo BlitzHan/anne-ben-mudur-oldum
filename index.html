@@ -216,6 +216,7 @@
                     </div>
                     <button id="next-week-btn" class="btn-primary" type="button">Sonraki Hafta</button>
                 </div>
+                <div class="career-status" role="status"></div>
             </section>
         </main>
     </div>
@@ -230,6 +231,16 @@
                     <p class="hero-lead">Bir AVM Aura teknoloji mağazasına müdür atandın. 48 hafta boyunca personeli, müşteriyi, bölgeyi ve kasayı 0 ile 100 arasında dengede tut.</p>
 
                     <div class="hero-actions">
+                        <section id="career-slot" class="career-slot hidden" aria-label="Kayıtlı kariyer">
+                            <div class="career-heading">
+                                <strong id="career-name"></strong>
+                                <span id="career-week" class="mono"></span>
+                            </div>
+                            <div class="career-track" aria-hidden="true"><span id="career-progress"></span></div>
+                            <p id="career-reminder"></p>
+                            <button id="resume-game-btn" class="btn-primary" type="button" aria-describedby="career-name career-reminder">Devam Et</button>
+                        </section>
+                        <p id="career-notice" class="hidden" role="status"></p>
                         <button id="start-game-btn" class="btn-primary" type="button">İşe Başla</button>
                         <div class="menu-nav-row" role="navigation" aria-label="Menü">
                             <button id="rules-btn" class="btn-ghost" type="button">Nasıl Oynanır</button>
@@ -260,7 +271,7 @@
                         </div>
                         <div class="briefing-row">
                             <strong>Annenin Telefonları</strong>
-                            <span>Evden gelen aramalardaki tavrın yıl sonundaki final cümleni belirler.</span>
+                            <span>Annenle ilişkin hem mağazadaki olayları hem de yıl sonundaki mesajı değiştirir.</span>
                         </div>
                     </div>
                 </div>
@@ -427,6 +438,7 @@
                     </div>
                     <div id="shop-items-list" class="shop-list"></div>
                     <button id="next-month-btn" class="btn-primary" type="button">Yeni Aya Geç</button>
+                    <div class="career-status" role="status"></div>
                 </section>
             </div>
         </div>
@@ -546,7 +558,7 @@
     </div>
 
     <!-- ===================== ONAY MODALI ===================== -->
-    <div id="confirm-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div id="confirm-modal" class="overlay-screen modal-dim hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
         <div class="overlay-shell narrow">
             <div class="modal-panel">
                 <div class="modal-head">

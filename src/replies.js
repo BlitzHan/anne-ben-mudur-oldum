@@ -87,7 +87,7 @@ const REPLIES = {
     sahte_sms: [
         "Tek tek bankalarını aradık, insanlar bize minnettar kaldı.",
         "Kapıya uyarıyı astık ama morali bozuk gelenler yine söyleniyor.",
-        "Gizem duyuruyu paylaştı, bölge de hızlı müdahalemizi beğendi."
+        "Duyuru yayıldı, bölge de hızlı müdahalemizi beğendi."
     ],
     kayip_cocuk: [
         "Enes çikolatayı verince çocuk hemen sustu, annesi gözleri yaşlı teşekkür etti.",
@@ -321,7 +321,7 @@ const REPLIES = {
     ],
     theft_epidemic_3_catch: [
         "Polis teşekkürü aldı, ekip zaferi kutladı!",
-        "Gizem'in videosu patladı ama bölge izinsiz paylaşıma kızdı."
+        "Video patladı ama bölge izinsiz paylaşıma kızdı."
     ],
     social_crisis_1: [
         "Özür yayınlandı, Enes eve gönderildi ama ekip gergin.",

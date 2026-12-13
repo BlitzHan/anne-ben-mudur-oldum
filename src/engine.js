@@ -82,13 +82,16 @@ export const INITIATIVES = [
 // ==========================================================================
 export function createRng(seed = Date.now()) {
     let a = seed >>> 0;
-    return function mulberry32() {
+    function mulberry32() {
         a = (a + 0x6D2B79F5) >>> 0;
         let t = a;
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    }
+    // Durumu okumak yeni sayı üretmez; aynı noktadan devam edilebilir.
+    mulberry32.getState = () => a;
+    return mulberry32;
 }
 
 function shuffle(array, rng) {
@@ -159,14 +162,20 @@ const CAMPAIGNS = [
     { week: 36, id: 'audit', weeks: 2, intro: 'campaign_audit_intro' }
 ];
 
-// Belirli haftalarda gelen hikâye anları
+// Maaş görüşmesi 3 → 5 → 13. haftalarda; son karar Black Friday'e denk gelir.
+// Ziyaret ve teklif desteden daha erken çıkabilir. Çıkmadıysa bu son tarihlerde
+// birer kez göster: üç hikâye de bir sezon içinde tamamlanabilsin.
 const STORY_BEATS = [
     { week: 2, event: 'anne_ilk_arama' },
+    { week: 3, event: 'salary_raise_request' },
+    { week: 9, event: 'anne_magazada' },
+    { week: 16, event: 'gizem_brand_deal' },
     { week: 44, event: 'anne_yil_sonu' }
 ];
 
 function isSkipped(state, event) {
     if (event.once && state.seenOnce.has(event.id)) return true;
+    if (event.id === 'anne_magazada' && weeksServed(state) < 2) return true;
     return event.id === 'ac_broke' && state.upgrades.has('heavy_duty_ac');
 }
 
@@ -207,6 +216,7 @@ function drawFromDeck(state, rng) {
 }
 
 export function drawEvent(state, rng) {
+    if (state.ending) return null;
     const absoluteWeek = weeksServed(state) + 1;
     let event = null;
 
@@ -221,22 +231,28 @@ export function drawEvent(state, rng) {
     // Gecikmeli olayların sayacı her hafta işler, kart nereden gelirse gelsin.
     state.queuedEvents.forEach(q => q.delayWeeks--);
 
-    if (!event && state.nextChainCardId) {
-        event = events.find(e => e.id === state.nextChainCardId);
-        state.nextChainCardId = null;
-    }
-
+    // Önce sabit takvim. Bekleyen yan hikâyeleri bu hafta tüketme: sonraki
+    // uygun haftada aynı seçenek ve karakterle geri gelmeleri gerekiyor.
     if (!event) {
-        const readyIdx = state.queuedEvents.findIndex(q => q.delayWeeks <= 0);
-        if (readyIdx !== -1) {
-            const ready = state.queuedEvents.splice(readyIdx, 1)[0];
-            event = events.find(e => e.id === ready.eventId);
-        }
-    }
-
-    if (!event) {
-        const beat = STORY_BEATS.find(b => b.week === absoluteWeek);
+        const beat = STORY_BEATS.find(b => b.week === absoluteWeek && !state.seenOnce.has(b.event));
         if (beat) event = events.find(e => e.id === beat.event);
+    }
+
+    if (!event) {
+        const due = state.queuedEvents.findIndex(q => q.delayWeeks <= 0 && q.eventId.startsWith('salary_'));
+        if (due !== -1) {
+            const [appointment] = state.queuedEvents.splice(due, 1);
+            event = events.find(e => e.id === appointment.eventId);
+        } else if (state.nextChainCardId) {
+            event = events.find(e => e.id === state.nextChainCardId);
+            state.nextChainCardId = null;
+        } else {
+            const readyIdx = state.queuedEvents.findIndex(q => q.delayWeeks <= 0);
+            if (readyIdx !== -1) {
+                const [ready] = state.queuedEvents.splice(readyIdx, 1);
+                event = events.find(e => e.id === ready.eventId);
+            }
+        }
     }
 
     if (!event) event = drawSituational(state, rng);
@@ -362,13 +378,16 @@ export function applyChoice(state, optionIdx) {
     const options = getAvailableOptions(state, event);
     const option = options[optionIdx] || options[0];
 
-    state.nextChainCardId = option.nextChainCardId || null;
+    // Takvim araya girdiyse henüz gösterilmeyen devam kartını silme.
+    if (option.nextChainCardId) {
+        if (state.nextChainCardId) {
+            state.queuedEvents.unshift({ eventId: state.nextChainCardId, delayWeeks: 1 });
+        }
+        state.nextChainCardId = option.nextChainCardId;
+    }
     Object.entries(option.flags || {}).forEach(([k, v]) => {
         state.flags[k] = (state.flags[k] || 0) + v;
     });
-    if (option.queueEvent) {
-        state.queuedEvents.push({ ...option.queueEvent });
-    }
 
     const hadLowStat = STATS.some(s => state.stats[s] < 10);
     const deltas = {};
@@ -393,12 +412,13 @@ export function applyChoice(state, optionIdx) {
 
     state.ending = checkEnding(state);
     if (state.ending) recordFinalWeek(state);
+    else if (option.queueEvent) state.queuedEvents.push({ ...option.queueEvent });
     return {
         deltas,
         hadLowStat,
         ending: state.ending,
         option,
-        queued: Boolean(option.nextChainCardId || option.queueEvent)
+        queued: !state.ending && Boolean(option.nextChainCardId || option.queueEvent)
     };
 }
 
@@ -439,6 +459,24 @@ export function applyInitiative(state, initiativeId) {
     return { initiative, deltas, ending: state.ending };
 }
 
+// Kartın sonunu ele vermeyen tek cümle: ana menüde ve günlükte aynı iz.
+export function getStoryReminder(state) {
+    if (!state || state.ending) return '';
+    let nearest = Infinity;
+    let reminder = '';
+    for (const q of state.queuedEvents || []) {
+        if (q.delayWeeks >= nearest) continue;
+        const text = q.eventId === 'salary_goal_paid' && state.flags.prim_hedef === 1
+            ? 'Hedef tuttu. Black Friday öncesi ekip primi hak etti.'
+            : events.find(e => e.id === q.eventId)?.reminder;
+        if (text) {
+            nearest = q.delayWeeks;
+            reminder = text;
+        }
+    }
+    return reminder;
+}
+
 export function getActiveStoryTags(state) {
     if (!state) return [];
     const tags = [];
@@ -449,6 +487,8 @@ export function getActiveStoryTags(state) {
     else if ((f.huseyin || 0) < 0) tags.push({ label: 'Hüseyin Abi gergin', tone: 'warn' });
     if ((f.gizem_left || 0) > 0) tags.push({ label: 'Gizem rakibe geçti', tone: 'danger' });
     if ((f.stajyer || 0) > 0) tags.push({ label: 'Stajyer ekipte yetişiyor', tone: 'good' });
+    const reminder = getStoryReminder(state);
+    if (reminder) tags.push({ label: reminder, tone: 'info' });
     if (state.queuedEvents && state.queuedEvents.length > 0) {
         tags.push({ label: `${state.queuedEvents.length} bekleyen gelişme`, tone: 'info' });
     }
@@ -532,6 +572,14 @@ export function closeMonth(state) {
     }));
     const metCount = goals.filter(g => g.isMet).length;
     const allMet = metCount === goals.length;
+
+    // Hedefe bağlı primde, söz verilen ayın gerçek karnesini bir kez kilitle.
+    // Sonraki ayın karnesi veya alışveriş, kazanılmış primi değiştirmesin.
+    const bonus = state.queuedEvents.find(q => q.eventId === 'salary_goal_paid');
+    if (bonus && !state.flags.prim_hedef) {
+        state.flags.prim_hedef = allMet ? 1 : -1;
+        if (!allMet) bonus.eventId = 'salary_goal_missed';
+    }
 
     const effects = allMet ? RULES.goalReward : RULES.goalPenalty;
     Object.entries(effects).forEach(([stat, v]) => applyDelta(state, stat, v));

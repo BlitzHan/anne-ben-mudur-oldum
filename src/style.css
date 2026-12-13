@@ -1007,7 +1007,7 @@ button { cursor: pointer; }
 .journal-tag.good { color: var(--good); border-color: rgba(52, 211, 153, 0.4); }
 .journal-tag.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
 .journal-tag.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
-.journal-tag.info { color: var(--accent-ink); border-color: rgba(96, 165, 250, 0.4); }
+.journal-tag.info { max-width: 100%; overflow-wrap: anywhere; border-radius: var(--radius-ctrl); color: var(--accent-ink); border-color: rgba(96, 165, 250, 0.4); }
 
 .journal-feed {
     max-height: 55vh;
@@ -1110,6 +1110,50 @@ button { cursor: pointer; }
     max-width: 440px;
     margin-top: 6px;
 }
+
+.career-slot {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border);
+    background: var(--surface);
+}
+.career-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 14px;
+}
+#career-name { overflow-wrap: anywhere; }
+#career-week { margin-left: auto; font-size: 12px; color: var(--accent-ink); }
+.career-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--border);
+}
+#career-progress {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent-bar);
+}
+#career-reminder, #career-notice {
+    margin: 0;
+    line-height: 1.5;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+#resume-game-btn { padding: 8px 10px; }
+.career-status {
+    font-size: 12px;
+    text-align: center;
+    color: var(--text-muted);
+}
+.career-status:empty { display: none; }
+.career-status svg { vertical-align: -2px; color: var(--good); margin-right: 4px; }
+#career-notice, .career-status.temporary, .career-status.temporary svg { color: var(--warn); }
 
 .menu-nav-row {
     display: grid;

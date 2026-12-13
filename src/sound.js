@@ -2,6 +2,8 @@
 // Zero external audio assets: layered synthesis, DynamicsCompressor master bus,
 // contextual character/event cues, and toggleable soft lo-fi store ambience.
 
+import { storage } from './storage.js';
+
 const LOFI_PROGRESSION = [
     // Cmaj9, Am9, Fmaj9, G6 (warm low-mid voicing)
     [130.81, 261.63, 329.63, 392.00, 493.88, 587.33],
@@ -18,8 +20,8 @@ class SoundEngine {
         this.ambientGain = null;
         this.noiseBuffer = null;
 
-        this.muted = localStorage.getItem('game_muted') === 'true';
-        const savedAmbient = localStorage.getItem('game_ambient');
+        this.muted = storage.getItem('game_muted') === 'true';
+        const savedAmbient = storage.getItem('game_ambient');
         this.ambientOn = savedAmbient === null ? true : savedAmbient === 'true';
 
         this.lastHoverAt = 0;
@@ -85,7 +87,7 @@ class SoundEngine {
 
     toggleMute() {
         this.muted = !this.muted;
-        localStorage.setItem('game_muted', String(this.muted));
+        storage.setItem('game_muted', String(this.muted));
         if (this.ctx && this.masterGain) {
             this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.ctx.currentTime, 0.04);
         }
@@ -99,7 +101,7 @@ class SoundEngine {
 
     toggleAmbient() {
         this.ambientOn = !this.ambientOn;
-        localStorage.setItem('game_ambient', String(this.ambientOn));
+        storage.setItem('game_ambient', String(this.ambientOn));
         if (this.ambientOn && !this.muted) this.ensureReady();
         this.syncAmbient();
         return this.ambientOn;

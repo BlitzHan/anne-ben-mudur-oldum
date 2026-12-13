@@ -257,7 +257,7 @@ export const events = [
         options: [
             { text: "Tek tek yardım edin, bankalarını beraber arayın.", effect: { staff: -10, customer: 15, hq: 0, finance: -5 } },
             { text: "Bizimle ilgisi yok, kapıya uyarı asın.", effect: { staff: 5, customer: -15, hq: 5, finance: 0 } },
-            { text: "Gizem uyarı paylaşsın, bölgeye de bildirelim.", effect: { staff: -5, customer: 5, hq: 5, finance: -5 } }
+            { text: "Hesabımızdan uyarı paylaşalım, bölgeye de bildirelim.", effect: { staff: -5, customer: 5, hq: 5, finance: -5 } }
         ]
     },
     {
@@ -440,14 +440,16 @@ export const events = [
     },
     {
         id: "salary_raise_request",
+        story: true,
+        once: true,
         title: "Toplu zam talebi",
         category: "EKİP",
         desc: "Müdürüm, enflasyon açıklandı, ekip beni sözcü seçti. Maaşlar eridi diyorlar. Bir şey yapılmazsa AVM'deki diğer mağazalara bakacaklar.",
         character: CAN,
         options: [
-            { text: "Bölgeye resmi zam talebi yazalım.", effect: { staff: 15, customer: 0, hq: -10, finance: 0 } },
-            { text: "\"Bütçe yok\" de, şirket politikası.", effect: { staff: -20, customer: 0, hq: 5, finance: 5 } },
-            { text: "Kasadan satış primi havuzu kuralım.", effect: { staff: 10, customer: 5, hq: -5, finance: -12 } }
+            { text: "Bölgeye resmi zam talebi yazalım.", effect: { staff: 15, customer: 0, hq: -10, finance: 0 }, queueEvent: { eventId: "salary_reply", delayWeeks: 2 } },
+            { text: "\"Bütçe yok\" de, şirket politikası.", effect: { staff: -20, customer: 0, hq: 5, finance: 5 }, queueEvent: { eventId: "salary_rejected", delayWeeks: 2 } },
+            { text: "Kasadan satış primi havuzu kuralım.", effect: { staff: 10, customer: 5, hq: -5, finance: -12 }, queueEvent: { eventId: "salary_pool", delayWeeks: 2 } }
         ]
     },
     {
@@ -481,7 +483,7 @@ export const events = [
         desc: "Müdürüm, açık konuşacağım: rakip marka reklam yüzü olmam için teklif verdi. Gidersem takipçilerimin çoğu da benimle gelir.",
         character: GIZEM,
         options: [
-            { text: "Primini artıralım, kal.", effect: { staff: 15, customer: 5, hq: 0, finance: -15 } },
+            { text: "Primini artıralım, kal.", effect: { staff: 15, customer: 5, hq: 0, finance: -15 }, queueEvent: { eventId: "gizem_bizim_yayin", delayWeeks: 3 } },
             { text: "Yolun açık olsun.", effect: { staff: -10, customer: -15, hq: 5, finance: 0 }, flags: { gizem_left: 1 }, queueEvent: { eventId: "gizem_rakip_video", delayWeeks: 3 } }
         ]
     },
@@ -640,8 +642,8 @@ export const events = [
         desc: "Müdürüm, annen geldi! Herkese börek dağıtıyor, Semih'e \"evlen artık\" diyor. Müşteriler gülüyor ama kasanın önü tıkandı.",
         character: CAN,
         options: [
-            { text: "Annemi mola odasına alın, çay koyun.", effect: { staff: 10, customer: -5, hq: 0, finance: 0 }, flags: { anne: 1 } },
-            { text: "\"Anneciğim, burası iş yeri, akşam konuşuruz.\"", effect: { staff: -5, customer: 5, hq: 5, finance: 0 }, flags: { anne: -1 } }
+            { text: "Annemi mola odasına alın, çay koyun.", effect: { staff: 10, customer: -5, hq: 0, finance: 0 }, flags: { anne: 1 }, queueEvent: { eventId: "anne_tarif", delayWeeks: 2 } },
+            { text: "\"Anneciğim, burası iş yeri, akşam konuşuruz.\"", effect: { staff: -5, customer: 5, hq: 5, finance: 0 }, flags: { anne: -1 }, queueEvent: { eventId: "anne_kapida", delayWeeks: 2 } }
         ]
     },
     {
@@ -921,7 +923,7 @@ export const events = [
         character: FIRAT,
         options: [
             { text: "Polise teşekkür edelim, ekibi kutlayalım.", effect: { staff: 10, customer: 10, hq: 15, finance: 5 } },
-            { text: "Gizem paylaşsın, reklam olsun.", effect: { staff: 5, customer: 15, hq: -10, finance: 5 } }
+            { text: "Mağaza hesabında paylaşalım, reklam olsun.", effect: { staff: 5, customer: 15, hq: -10, finance: 5 } }
         ]
     },
     {
@@ -1138,16 +1140,250 @@ export const events = [
             { text: "Bölgeye övgü maili at, kadro için referans ol.", effect: { staff: 8, customer: 0, hq: 12, finance: 0 } }
         ]
     },
+    // -----------------------------------------------------------------------
+    // EMEĞİN KARŞILIĞI · 3. hafta karar, 5. hafta yanıt, 13. hafta kasa kuyruğu
+    // -----------------------------------------------------------------------
+    {
+        id: "salary_reply",
+        isChainCard: true,
+        reminder: "Zam talebine Bölge’den yanıt bekliyorsun.",
+        title: "Konu: Ynt: Toplu zam talebi",
+        category: "BÖLGE",
+        desc: "Zam çıkmadı müdürüm. Ama bu ayın hedefi tutarsa Black Friday öncesi herkese prim çıkarırım. Şu son cümledeki “tutarsa” kısmını ekibe iyi anlat.",
+        character: BATIKAN,
+        options: [
+            { text: "Maili ekibe okuyayım. Hedef tutarsa prim var.", effect: { staff: -5, hq: 6 }, reply: "Can maili çay makinesine asmış. Biri de “tutarsa” kelimesinin altını üç kere çizmiş.", queueEvent: { eventId: "salary_goal_paid", delayWeeks: 8 } },
+            { text: "Bekletmeyelim, primi bugün şube karşılasın.", effect: { staff: 12, finance: -10, hq: -5 }, reply: "Sorumluluk sende. Muhasebe, ilk kez bir mağazanın aramalarını bu kadar hızlı açtığını söylüyor.", queueEvent: { eventId: "salary_cash", delayWeeks: 8 } },
+            { text: "Prim sözü vermem. Yoğun hafta herkesin bir akşamı boş.", effect: { staff: 8, customer: -5, hq: -5 }, reply: "Vardiya çizelgesini bana da gönder. Bakalım kasayı kim kapatacak.", queueEvent: { eventId: "salary_shifts", delayWeeks: 8 } }
+        ]
+    },
+    {
+        id: "salary_rejected",
+        isChainCard: true,
+        reminder: "Ekip, “bütçe yok” cevabını aldı.",
+        title: "Mola odasında bir ilan",
+        category: "EKİP",
+        desc: "Müdürüm, zam yok dedik ya… Mola odasındaki panoya karşı mağazanın iş ilanını asmışlar. Altına da “fotokopisi kasada” yazmışlar. Ne söyleyeyim çocuklara?",
+        character: CAN,
+        options: [
+            { text: "Zam yok ama bugün herkese kasadan eşit prim var.", effect: { staff: 12, finance: -10 }, reply: "İlanı indirdiler. Arkasına prim hesabını yapıyorlar şimdi.", queueEvent: { eventId: "salary_cash", delayWeeks: 8 } },
+            { text: "Yoğun hafta birer akşam erken çıkın. Ben kapatırım.", effect: { staff: 8, customer: -5, hq: -4 }, reply: "Çizelgeye adını yazdım müdürüm. Semih inanmadı, fotoğrafını çekti.", queueEvent: { eventId: "salary_shifts", delayWeeks: 8 } }
+        ]
+    },
+    {
+        id: "salary_pool",
+        isChainCard: true,
+        reminder: "Kasadan satış primi için pay ayırdın.",
+        title: "Telefonu kim sattı?",
+        category: "EKİP",
+        desc: "Prim havuzu doldu müdürüm. Telefonu Semih anlattı, veriyi Fırat taşıdı, fişi Enes kesti. Sistem “Enes sattı” diyor. Öbür ikisi de bana bakıyor.",
+        character: CAN,
+        options: [
+            { text: "Madem birlikte sattık, herkes eşit pay alsın.", effect: { staff: 10, customer: 5, hq: -5 }, reply: "Fırat ilk defa prim listesini açıp adını aradı. Bir de bulunca sevindi!", queueEvent: { eventId: "salary_cash", delayWeeks: 8 } },
+            { text: "Kasada kimin kodu varsa prim onun.", effect: { staff: -8, hq: 5, finance: 8 }, reply: "Enes kasanın yanına bir tabure çekti. Kıpırdamaya niyeti yok.", queueEvent: { eventId: "salary_till", delayWeeks: 8 } }
+        ]
+    },
+    {
+        id: "salary_goal_paid",
+        isChainCard: true,
+        reminder: "Ekip, ayın hedefini tutturursa prim alacak.",
+        title: "İlk gönüllü Fırat",
+        category: "KAMPANYA",
+        desc: "Müdürüm, o ay hedefi tutturduk, prim de yattı. Çay makinesine astığım kâğıdın arkasına “Kasa desteği” yazdım. Herkes adını yazmış. İki kişi seçelim mi?",
+        character: CAN,
+        options: [
+            { text: "İki kasa açın, ben de reyonda dururum.", effect: { customer: 10, finance: 6, staff: -5 }, reply: "Kuyruğun sonu ilk defa mağazanın içine girdi. Müdürüm, sizin de satış kodu lazım!" },
+            { text: "Herkes yarımşar saat destek versin, molalar aksamasın.", effect: { staff: 8, customer: 5, finance: -5 }, reply: "Kâğıtta artık isim yazacak yer kalmadı. Çay makinesi de nihayet müsait." }
+        ]
+    },
+    {
+        id: "salary_goal_missed",
+        isChainCard: true,
+        reminder: "Hedef tutmadı. Ekip prim konusunu unutmadı.",
+        title: "Çay makinesindeki kâğıt",
+        category: "KAMPANYA",
+        desc: "O ay hedefi tutturamadık, prim çıkmadı. Şimdi bir kasa daha açacak gönüllü arıyorum. Semih kâğıtta “tutarsa” yazan yeri gösterdi, tek kelime etmedi.",
+        character: CAN,
+        options: [
+            { text: "O kasaya ben geçeyim. Siz sırayla molaya çıkın.", effect: { staff: 10, customer: 5, hq: -8 }, reply: "Semih yanınıza geçti. “Müdürüm, bu POS bazen iki kere fiş basıyor” diye de tembihledi." },
+            { text: "Destek vardiyasını bu kez şube bütçesinden ödeyelim.", effect: { finance: -10, staff: 5, customer: 10 }, reply: "Bu kez rakamı da kâğıda yazdık müdürüm. İkinci kasa açıldı." }
+        ]
+    },
+    {
+        id: "salary_cash",
+        isChainCard: true,
+        reminder: "Şube primini ekip arasında paylaştırdın.",
+        title: "Bu kez kasanın öbür tarafı",
+        category: "KAMPANYA",
+        desc: "Primi herkese bölmüştün ya müdürüm, o gün işi görünmeyenler bugün iki kasa açtı. Ama deponun kapısında altı koli bekliyor. Kim indirsin?",
+        character: SEMIH,
+        options: [
+            { text: "Bir kasayı kapatıp birlikte indirelim.", effect: { staff: -5, customer: -6, finance: 6 }, reply: "Koliler indi, raflar doldu. Kasada bekleyen bir amca da bana sıra numarası verdi." },
+            { text: "Kasaları açık tut. AVM’nin taşıma ekibini çağır.", effect: { staff: 5, customer: 10, finance: -8 }, reply: "Yük asansörüyle iki tur attılar. Faturayı görünce bir tur da ben attım." }
+        ]
+    },
+    {
+        id: "salary_shifts",
+        isChainCard: true,
+        reminder: "Yoğun haftada ekibe erken çıkış sözü verdin.",
+        title: "Çizelgede sen varsın",
+        category: "KAMPANYA",
+        desc: "Müdürüm, erken çıkış sözünü hatırladın mı? Benim son otobüse yirmi dakika kaldı. Kasada sıra var, Bölge de seni görüntülü toplantıya çağırıyor.",
+        character: ENES,
+        options: [
+            { text: "Otobüse yetiş. Kasayı ben alırım, Bölge bekler.", effect: { staff: 12, hq: -10, customer: 5 }, reply: "Yetiştim müdürüm! Camdan baktım, hâlâ fiş kesiyordun." },
+            { text: "Bir saat daha kal. Fazla mesaiyle taksiyi şube ödesin.", effect: { staff: -5, finance: -8, hq: 6 }, reply: "Taksi fişini masaya bıraktım. Çizelgeden de bu akşamı silmedim, haberin olsun." }
+        ]
+    },
+    {
+        id: "salary_till",
+        isChainCard: true,
+        reminder: "Prim artık fişi kesen kişiye yazılıyor.",
+        title: "Kasada üç kişi, reyonda sıfır",
+        category: "KAMPANYA",
+        desc: "Müdürüm, prim fişi kesene gidiyor ya, bugün herkes kasiyer oldu. Bir müşteri reyondan bana telefon açtı. Aynı mağazanın içinden!",
+        character: CAN,
+        options: [
+            { text: "Satışı başlatanın da kodunu al, primi ikiye böl.", effect: { staff: 8, customer: 10, hq: -6 }, reply: "Reyon doldu. İlk defa bir fişin arkasına iki kişi imza attı." },
+            { text: "Kasayı sıraya bağla, her saat başka ekip geçsin.", effect: { staff: -5, customer: 6, finance: 8 }, reply: "Çizelge işledi ama şimdi de herkes altı ile yedi arasını istiyor." }
+        ]
+    },
+
+    // -----------------------------------------------------------------------
+    // GİZEM · kalırsa kendi serisi, ayrılırsa karşı vitrinin etkisi
+    // -----------------------------------------------------------------------
+    {
+        id: "gizem_bizim_yayin",
+        isChainCard: true,
+        reminder: "Gizem kaldı. İlk yayınına hazırlanıyor.",
+        title: "Yorumlarda tek bir soru var",
+        category: "PAZARLAMA",
+        desc: "Müdürüm, iyi ki kaldım. İlk videoya bin tane “Eski telefondaki fotoğraflar ne olacak?” yorumu geldi. Fırat’ı canlı yayına mı alayım, dükkânda küçük bir masa mı açalım?",
+        character: GIZEM,
+        options: [
+            { text: "Fırat anlatsın, kendi telefonumda gösterelim.", effect: { customer: 10, staff: -6, hq: 5 }, reply: "İlk soruyu annem sordu. İkinciyi de annem sordu. Sonra herkes yazmaya başladı.", queueEvent: { eventId: "gizem_canli", delayWeeks: 2 } },
+            { text: "Bir masa ayır. Her randevuya yirmi dakika.", effect: { finance: -6, staff: 5, customer: 6 }, reply: "Randevular doldu müdürüm. Masaya da “Anılar burada kalır” yazdım.", queueEvent: { eventId: "gizem_masa", delayWeeks: 2 } }
+        ]
+    },
+    {
+        id: "gizem_canli",
+        isChainCard: true,
+        reminder: "Gizem ve Fırat canlı yayında fotoğraf aktarımını anlattı.",
+        title: "Fırat’ın ilk hayranı",
+        category: "TEKNİK SERVİS",
+        desc: "Müdürüm, yayından sonra herkes beni soruyor. Bir bey fotoğraflarını kendi taşımış, şimdi bunu sınıfındaki öğretmenlere de göstereyim istiyor. Servis fişleri masada dağ oldu.",
+        character: FIRAT,
+        options: [
+            { text: "Mağaza açılmadan kısa bir atölye yapalım.", effect: { staff: -8, customer: 10, hq: 6 }, reply: "Öğretmenler dersi kaydetti. Bu sefer tahtanın önündeki bendim müdürüm." },
+            { text: "Gizem yayını bölümlere ayırsın, servisi aksatmayalım.", effect: { staff: 8, finance: -5, customer: 4 }, reply: "Dört kısa video hazır. “Şifremi unuttum” bölümü diğer üçünü geçti!" }
+        ]
+    },
+    {
+        id: "gizem_masa",
+        isChainCard: true,
+        reminder: "Fotoğraf aktarım masasında tüm randevular doldu.",
+        title: "Yirmi dakika, on iki yıllık albüm",
+        category: "PAZARLAMA",
+        desc: "Müdürüm, ilk randevudaki teyze torununun doğumundan ilkokula kadar her fotoğrafı tek tek gösterdi. Üçüncü randevu geldi, hâlâ anaokulundayız.",
+        character: GIZEM,
+        options: [
+            { text: "İkinci masayı aç, bu albümü birlikte bitirelim.", effect: { customer: 12, finance: -8, staff: -4 }, reply: "İki masayı da kapattık. Teyze çıkarken ekiple bir fotoğraf daha çektirdi." },
+            { text: "Kalan aktarımı randevuya böl, sıradakini al.", effect: { customer: -5, hq: 6, staff: 8 }, reply: "Teyze yarına iki randevu aldı. Birini de dedeye ayırmış." }
+        ]
+    },
+    {
+        id: "gizem_servis_kuyruk",
+        isChainCard: true,
+        reminder: "Semih ve Enes’in servis videosu yayıldı.",
+        title: "Videodaki dükkân burası mı?",
+        category: "TEKNİK SERVİS",
+        desc: "Müdürüm, karşı mağazanın indirimine bizim servis videosuyla cevap verdik ya… Şimdi kapıda on iki kişi “Şu videodaki çocuk baksın” diyor. Çocuk benim. Ben satışçıyım.",
+        character: ENES,
+        options: [
+            { text: "Sen karşıla, Fırat baksın. Servise destek çağıralım.", effect: { customer: 10, staff: -4, finance: -8 }, reply: "Artık kim neyi yapıyor, kapıda anlatıyorum. Fırat da ilk kez çayını sıcak içti." },
+            { text: "Videoya randevu bağlantısı ekle, bugün sırayı bozma.", effect: { customer: -5, staff: 8, hq: 5 }, reply: "Sıradakiler kaldı, geri kalanlar gün seçti. Bir kişi de sadece fotoğraf çektirmek istemiş." }
+        ]
+    },
+    {
+        id: "gizem_vitrin",
+        isChainCard: true,
+        reminder: "Rakibin videosuna karşı vitrini yeniledin.",
+        title: "İndirim değil, deneme",
+        category: "PAZARLAMA",
+        desc: "Müdürüm, bizim vitrindeki kulaklığı görüp karşıdan dönenler var. “Orada indirim var ama dinletmiyorlar” diyorlar. Tek teşhir cihazına sıra oldu.",
+        character: GOKHAN,
+        options: [
+            { text: "Bir kutu daha açalım, iki model yan yana dinlensin.", effect: { finance: -8, customer: 10, hq: -4 }, reply: "İkisini de dinleyen üç kişi pahalı olanı aldı müdürüm!" },
+            { text: "Tek cihaz yeter. Sıradakilere aksesuarları göster.", effect: { staff: -6, customer: -4, finance: 10 }, reply: "Beklerken kılıf da aldılar. Şimdi kılıfa uyan telefon soruyorlar." }
+        ]
+    },
+
+    // -----------------------------------------------------------------------
+    // ANNE · mola odasına kabul veya iş dışında görüşme
+    // -----------------------------------------------------------------------
+    {
+        id: "anne_tarif",
+        isChainCard: true,
+        reminder: "Annenin böreği mola odasında kapışıldı.",
+        title: "Tepsi kimin evinde?",
+        category: "AİLE",
+        desc: "Yavrum, dükkânda böreği bitirdiniz, tepsiyi geri veren yok. Semih tarif istedi, bir de “Bizim kapanış ekibi tadına bakamadı” dedi. Bir daha yapayım mı?",
+        character: ANNE,
+        options: [
+            { text: "Kapanış ekibini pazar eve çağıralım. Tepsi de gelir.", effect: { staff: 10, customer: -5 }, flags: { anne: 1 }, reply: "Kaç kişiler, onu söyle. Hepsine birer tabak ayıracağım.", queueEvent: { eventId: "anne_sofra", delayWeeks: 3 } },
+            { text: "Tarifi yolla anne. Bu sefer masayı biz kuralım.", effect: { staff: -5, finance: -5, hq: 5 }, reply: "Gönderdim. Semih’e söyle, “aldığı kadar” diye bir ölçü var.", queueEvent: { eventId: "anne_masa", delayWeeks: 3 } }
+        ]
+    },
+    {
+        id: "anne_kapida",
+        isChainCard: true,
+        reminder: "Anneni mağazadan uğurlarken akşam konuşacaktınız.",
+        title: "Bu sefer kapıdayım",
+        category: "AİLE",
+        desc: "Yavrum, geçen gün “burası iş yeri” dedin ya, içeri girmedim. Bankta oturuyorum. Sana yemek getirdim. İki dakika yanıma gelir misin?",
+        character: ANNE,
+        options: [
+            { text: "Geliyorum anne. Pazar da kapanış ekibini bize çağırayım mı?", effect: { staff: 5, customer: -6, hq: -4 }, flags: { anne: 2 }, reply: "Ben iki kişilik yaptım ama sen arkadaşlarını çağır. Pazar günü bir tencere daha koyarız.", queueEvent: { eventId: "anne_sofra", delayWeeks: 3 } },
+            { text: "Kasa bende, çıkamam. Can alsın, biz de sana bir şey hazırlayalım.", effect: { customer: 5, staff: -5 }, reply: "Can geldi. Vallahi senden çok onunla sohbet ettim bu hafta.", queueEvent: { eventId: "anne_masa", delayWeeks: 3 } }
+        ]
+    },
+    {
+        id: "anne_sofra",
+        isChainCard: true,
+        reminder: "Pazar günü kapanış ekibini annenlere çağırdın.",
+        title: "Sofra hazır, kasa açık",
+        category: "AİLE",
+        desc: "Müdürüm, annen herkese tek tek konum atmış. Ben bile davetliyim. Şimdi de son müşteri iki telefon alacakmış, veri aktarımı istiyor. Birimiz kalırsa yemeği kaçıracak.",
+        character: CAN,
+        options: [
+            { text: "Kurulumu yarına yaz, bugün sofraya tam kadro gidelim.", effect: { staff: 10, customer: -8, finance: -4 }, flags: { anne: 1 }, reply: "Hepimize yer ayırmış. Semih’in tabağında da bir not var: “Sen evlenince aynısını yaparım.”" },
+            { text: "Siz gidin, ben kalayım. Bana da bir tabak ayırın.", effect: { customer: 8, finance: 5 }, reply: "Annen tabağı ayırdı. Sonra bir fotoğraf attı; herkes var, bir senin sandalyen boş." }
+        ]
+    },
+    {
+        id: "anne_masa",
+        isChainCard: true,
+        reminder: "Ekip annen için bir sürpriz hazırlıyor.",
+        title: "Şube mutfağı sunar",
+        category: "AİLE",
+        desc: "Müdürüm, ekipçe annen için börek yaptık. Bir köşesi biraz fazla kızardı. Tam götürecektim, AVM yönetimi şubeler arası kahvaltı yarışması duyurdu.",
+        character: SEMIH,
+        options: [
+            { text: "Önce annem tatsın. Yanına da çiçek al.", effect: { staff: 8, finance: -5 }, flags: { anne: 2 }, reply: "Annen çiçeği suya koydu, böreğin de en kızarmış köşesini seçti. “Ben de böyle severim” dedi." },
+            { text: "Annem jüri olsun, kahvaltıya birlikte gidelim.", effect: { staff: -5, customer: 8, hq: -5 }, reply: "Bize dokuz verdi müdürüm. Bir puanı da altını yakmışız diye kırdı." }
+        ]
+    },
     {
         id: "gizem_rakip_video",
+        reminder: "Gizem rakip mağazanın teklifini kabul etti.",
         isChainCard: true,
         title: "Gizem karşı mağazada yayında",
         category: "PAZARLAMA",
         desc: "Müdürüm, Gizem rakip mağazada \"Burada her şey yarı fiyatına\" videosu çekmiş, 400 bin izlenmeye koşuyor. Reyonda moraller bozuk.",
         character: CAN,
         options: [
-            { text: "Semih ve Enes'le gerçek teknik servis kalitemizi anlatan video çekelim.", effect: { staff: 5, customer: 12, hq: 5, finance: -5 } },
-            { text: "Takip etmeyelim, vitrine ve müşteriye odaklanalım.", effect: { staff: 5, customer: -5, hq: 5, finance: 5 } }
+            { text: "Semih ve Enes'le gerçek teknik servis kalitemizi anlatan video çekelim.", effect: { staff: 5, customer: 12, hq: 5, finance: -5 }, queueEvent: { eventId: "gizem_servis_kuyruk", delayWeeks: 2 } },
+            { text: "Takip etmeyelim, vitrine ve müşteriye odaklanalım.", effect: { staff: 5, customer: -5, hq: 5, finance: 5 }, queueEvent: { eventId: "gizem_vitrin", delayWeeks: 2 } }
         ]
     }
 ];

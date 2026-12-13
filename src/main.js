@@ -1,5 +1,7 @@
 import { shopUpgrades } from './shop.js';
 import { sound } from './sound.js';
+import { storage } from './storage.js';
+import { CAREER_KEY, encodeCareer, decodeCareer } from './career.js';
 import { TALENTS } from './talents.js';
 import {
     STATS, CAREER_WEEKS, SCORE_MAX, INITIATIVES, createRng, newGame, drawEvent,
@@ -72,6 +74,8 @@ const ui = {
     unlockedTalents: [],
     unlockedAchievements: [],
     shopOffers: [],
+    reaction: null,
+    report: null,
     isOver: true,
     inReaction: false
 };
@@ -154,6 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     bindKeyboardShortcuts();
     initStore3D();
     setupStartMenu();
+    renderCareerSlot();
+    window.addEventListener('storage', e => {
+        if (e.key === CAREER_KEY || e.key === null) renderCareerSlot();
+    });
     syncBackgroundInert();
 });
 
@@ -205,6 +213,14 @@ function setupStartMenu() {
 
     const nameInputEl = document.getElementById('setup-name');
     const nameErrorEl = document.getElementById('setup-name-error');
+
+    document.getElementById('resume-game-btn').addEventListener('click', () => {
+        const saved = decodeCareer(storage.getItem(CAREER_KEY));
+        if (!saved) return renderCareerSlot();
+        sound.playClick();
+        welcomeScreen.classList.add('hidden');
+        startCareer(saved);
+    });
 
     document.getElementById('start-game-btn').addEventListener('click', () => {
         sound.playClick();
@@ -270,16 +286,21 @@ function setupStartMenu() {
         }
 
         sound.playClick();
-        ui.playerName = sanitizeName(rawName);
-        ui.storeType = document.querySelector('input[name="store-type"]:checked').value;
-        ui.difficulty = document.querySelector('input[name="difficulty"]:checked').value;
-
-        welcomeScreen.classList.add('hidden');
-        menuSetup.classList.add('hidden');
-        menuMain.classList.remove('hidden');
-        syncBackgroundInert();
-
-        startNewGame();
+        const begin = () => {
+            ui.playerName = sanitizeName(rawName);
+            ui.storeType = document.querySelector('input[name="store-type"]:checked').value;
+            ui.difficulty = document.querySelector('input[name="difficulty"]:checked').value;
+            welcomeScreen.classList.add('hidden');
+            menuSetup.classList.add('hidden');
+            menuMain.classList.remove('hidden');
+            startCareer();
+        };
+        // Sadece atamayı kabul ederken sor: ayarları incelemek kaydı silmez.
+        if (storage.getItem(CAREER_KEY) !== null) {
+            openConfirm('Yeni kariyere başla?', 'Bu tarayıcıdaki kariyer kaydının üzerine yazılacak. Rozetlerin, yeteneklerin ve rekorun korunacak.', begin);
+        } else {
+            begin();
+        }
     });
 
     const panels = [
@@ -330,11 +351,13 @@ function openConfirm(title, message, onConfirm) {
     document.getElementById('confirm-title').textContent = title;
     document.getElementById('confirm-message').textContent = message;
     confirmAction = onConfirm;
+    document.getElementById('welcome-screen').inert = true;
     openOverlayModal('confirm-modal', 'confirm-cancel-btn');
 }
 
 function closeConfirm() {
     confirmAction = null;
+    document.getElementById('welcome-screen').inert = false;
     closeOverlayModal('confirm-modal');
 }
 
@@ -402,6 +425,7 @@ function handleInitiative(initiativeId) {
     }
 
     checkHighStatAchievements();
+    saveCareer();
     showInlineToast('İnisiyatif Uygulandı', res.initiative.name);
 }
 
@@ -508,7 +532,7 @@ function bindActionButtons() {
         openConfirm(
             'Yeniden başlat?',
             'Mevcut mağaza ilerlemen sıfırlanacak ve aynı ayarlarla 1. haftadan başlayacaksın.',
-            () => startNewGame()
+            () => startCareer()
         );
     });
 
@@ -519,11 +543,11 @@ function bindActionButtons() {
 
     document.getElementById('retirement-play-again-btn').addEventListener('click', () => {
         sound.playClick();
-        startNewGame();
+        startCareer();
     });
     document.getElementById('play-again-btn').addEventListener('click', () => {
         sound.playClick();
-        startNewGame();
+        startCareer();
     });
 
     const returnHome = () => {
@@ -538,6 +562,7 @@ function bindActionButtons() {
         ui.isOver = true;
         ui.inReaction = false;
         sound.setAmbientState({ inGame: false });
+        renderCareerSlot();
         syncBackgroundInert();
     };
 
@@ -556,9 +581,12 @@ function bindActionButtons() {
             returnHome();
             return;
         }
+        if (pendingReactionEnding) return finishGame();
         openConfirm(
             'Ana menüye dön?',
-            'Devam eden kariyerin kaydedilmeyecek ve mevcut ilerlemen silinecek.',
+            storage.isTemporary(CAREER_KEY)
+                ? 'Kayıt yalnızca bu sekmede. Sayfayı yenilemeden ana menüden devam edebilirsin.'
+                : 'Kariyerin bu tarayıcıya kaydedildi. Ana menüden kaldığın yerden devam edebilirsin.',
             returnHome
         );
     });
@@ -645,16 +673,16 @@ function showInlineToast(heading, title) {
 }
 
 function triggerAchievementUnlock(id) {
-    let unlocked = JSON.parse(localStorage.getItem('aura_unlocked_achievements') || '[]');
+    let unlocked = storage.list('aura_unlocked_achievements');
     if (unlocked.includes(id)) return;
 
     unlocked.push(id);
-    localStorage.setItem('aura_unlocked_achievements', JSON.stringify(unlocked));
+    storage.setItem('aura_unlocked_achievements', JSON.stringify(unlocked));
     ui.unlockedAchievements = unlocked;
 
-    let points = parseInt(localStorage.getItem('aura_talent_points') || '0', 10);
+    let points = parseInt(storage.getItem('aura_talent_points') || '0', 10);
     points += 1;
-    localStorage.setItem('aura_talent_points', points);
+    storage.setItem('aura_talent_points', points);
     ui.talentPoints = points;
 
     const ach = ACHIEVEMENTS.find(a => a.id === id);
@@ -669,7 +697,7 @@ function renderAchievements() {
     if (!listElement) return;
 
     listElement.innerHTML = '';
-    ui.unlockedAchievements = JSON.parse(localStorage.getItem('aura_unlocked_achievements') || '[]');
+    ui.unlockedAchievements = storage.list('aura_unlocked_achievements');
 
     ACHIEVEMENTS.forEach(ach => {
         const isUnlocked = ui.unlockedAchievements.includes(ach.id);
@@ -692,8 +720,8 @@ function renderTalents() {
     const pointsCountElement = document.getElementById('talent-points-count');
     if (!listElement || !pointsCountElement) return;
 
-    ui.talentPoints = parseInt(localStorage.getItem('aura_talent_points') || '0', 10);
-    ui.unlockedTalents = JSON.parse(localStorage.getItem('aura_unlocked_talents') || '[]');
+    ui.talentPoints = parseInt(storage.getItem('aura_talent_points') || '0', 10);
+    ui.unlockedTalents = storage.list('aura_unlocked_talents');
 
     pointsCountElement.textContent = ui.talentPoints;
     listElement.innerHTML = '';
@@ -741,8 +769,8 @@ function buyTalent(talent) {
     sound.playCashRegister();
     ui.talentPoints -= talent.cost;
     ui.unlockedTalents.push(talent.id);
-    localStorage.setItem('aura_talent_points', ui.talentPoints);
-    localStorage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
+    storage.setItem('aura_talent_points', ui.talentPoints);
+    storage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
     renderTalents();
 }
 
@@ -755,13 +783,13 @@ function resetTalents() {
     });
     ui.talentPoints += spentPoints;
     ui.unlockedTalents = [];
-    localStorage.setItem('aura_talent_points', ui.talentPoints);
-    localStorage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
+    storage.setItem('aura_talent_points', ui.talentPoints);
+    storage.setItem('aura_unlocked_talents', JSON.stringify(ui.unlockedTalents));
     renderTalents();
 }
 
 function loadHighScore() {
-    const savedScore = localStorage.getItem('high_score_points') || localStorage.getItem('high_score_weeks');
+    const savedScore = storage.getItem('high_score_points') || storage.getItem('high_score_weeks');
     ui.highScore = savedScore ? parseInt(savedScore, 10) : 0;
     updateHighScoreUI();
 }
@@ -813,17 +841,72 @@ function setupSoundControl() {
 // ==========================================================================
 // GAME FLOW
 // ==========================================================================
-function startNewGame() {
-    ui.unlockedAchievements = JSON.parse(localStorage.getItem('aura_unlocked_achievements') || '[]');
-    ui.talentPoints = parseInt(localStorage.getItem('aura_talent_points') || '0', 10);
-    ui.unlockedTalents = JSON.parse(localStorage.getItem('aura_unlocked_talents') || '[]');
-    ui.shopOffers = [];
+function renderCareerSlot() {
+    const raw = storage.getItem(CAREER_KEY);
+    const saved = decodeCareer(raw);
+    const newBtn = document.getElementById('start-game-btn');
+    const notice = document.getElementById('career-notice');
+    document.getElementById('career-slot').classList.toggle('hidden', !saved);
+    newBtn.className = saved ? 'btn-secondary' : 'btn-primary';
+    newBtn.textContent = saved ? 'Yeni Kariyer' : 'İşe Başla';
+    notice.textContent = raw !== null && !saved
+        ? 'Kariyer kaydı bozuk veya bu sürümle uyumsuz. Yeni bir kariyere başlayabilirsin.'
+        : saved && storage.isTemporary(CAREER_KEY) ? 'Kayıt geçici. Sekmeyi kapatırsan son değişiklikler kaybolur.' : '';
+    notice.classList.toggle('hidden', !notice.textContent);
+    if (!saved) return;
+
+    const { state, report, reaction, playerName } = saved;
+    const week = weeksServed(state) + (report ? 0 : 1);
+    const date = report ? `${state.month}. Ay Sonu` : `Ay ${state.month}, Hafta ${state.week}`;
+    document.getElementById('career-name').textContent = `${playerName} · ${STORE_LABELS[state.storeType]} · ${DIFFICULTY_LABELS[state.difficulty]}`;
+    document.getElementById('career-week').textContent = `${week} / ${CAREER_WEEKS}`;
+    document.getElementById('career-progress').style.width = `${100 * week / CAREER_WEEKS}%`;
+    const story = getActiveStoryTags(state).find(tag => tag.tone === 'info')?.label;
+    const reminder = report
+        ? (state.upgradesBoughtThisMonth ? 'Bu ayki yatırımın hazır.' : 'Ay sonu raporun ve teklifler hazır.')
+        : reaction ? `Son kararın: ${state.journal[0]?.summary || state.currentEvent.title}`
+        : `Sıradaki karar: ${state.currentEvent.title}`;
+    document.getElementById('career-reminder').textContent = story || reminder;
+    document.getElementById('resume-game-btn').textContent = `Devam Et · ${date}`;
+}
+
+function renderSaveStatus() {
+    const temporary = storage.isTemporary(CAREER_KEY);
+    document.querySelectorAll('.career-status').forEach(el => {
+        el.classList.toggle('temporary', temporary);
+        el.innerHTML = game.ending ? '' : temporary
+            ? iconSvg('alert', 14) + 'Geçici kayıt. Sayfayı yenilersen son değişiklikler kaybolur.'
+            : iconSvg('check', 14) + 'Bu tarayıcıda kaydedildi';
+    });
+}
+
+function saveCareer() {
+    storage.setItem(CAREER_KEY, encodeCareer(game, rng, ui.playerName, ui));
+    renderSaveStatus();
+}
+
+function startCareer(saved = null) {
+    ui.unlockedAchievements = storage.list('aura_unlocked_achievements');
+    ui.talentPoints = parseInt(storage.getItem('aura_talent_points') || '0', 10);
+    ui.unlockedTalents = storage.list('aura_unlocked_talents');
+    ui.shopOffers = saved?.shopOffers ?? [];
+    ui.report = saved?.report ?? null;
+    ui.reaction = saved?.reaction ?? null;
     ui.isOver = false;
     ui.inReaction = false;
     pendingReactionEnding = null;
 
-    rng = createRng((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
-    game = newGame({ storeType: ui.storeType, difficulty: ui.difficulty, talents: ui.unlockedTalents });
+    if (saved) {
+        game = saved.state;
+        rng = createRng(saved.rngState);
+        ui.playerName = sanitizeName(saved.playerName);
+        ui.storeType = game.storeType;
+        ui.difficulty = game.difficulty;
+    } else {
+        rng = createRng((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
+        game = newGame({ storeType: ui.storeType, difficulty: ui.difficulty, talents: ui.unlockedTalents });
+        assignGoals(game, rng);
+    }
 
     document.getElementById('header-subtitle').innerHTML = `
         <strong>${escapeHtml(ui.playerName)}</strong>
@@ -844,12 +927,24 @@ function startNewGame() {
     const dot = document.getElementById('journal-dot');
     if (dot) dot.classList.add('hidden');
 
-    assignGoals(game, rng);
+    updateActiveUpgradesWidget();
+    clearStatPreview();
+    showAppliedDeltas({});
     updateInitiativeUI();
-    nextCard();
     updateStatsUI();
     renderGoalsBanner();
-    updateDateUI();
+    if (!ui.report) updateDateUI();
+    if (saved) {
+        // Yeniden çekmek, karar uygulamak veya ay hesabını tekrar yapmak yok.
+        updateCampaignBannerUI();
+        displayCard(game.currentEvent);
+        syncStore3D();
+        if (ui.reaction) renderReaction(ui.reaction);
+        if (ui.report) renderMonthlyReview(ui.report);
+        renderSaveStatus();
+    } else {
+        nextCard();
+    }
 
     sound.setAmbientState({
         inGame: true,
@@ -873,7 +968,10 @@ function updateInitiativeUI() {
 }
 
 function nextCard() {
+    ui.reaction = null;
+    ui.report = null;
     const event = drawEvent(game, rng);
+    saveCareer();
     updateCampaignBannerUI();
     displayCard(event);
     syncStore3D();
@@ -1087,8 +1185,9 @@ function handleChoice(optionIdx) {
     ui.inReaction = true;
 
     sound.playSwipe();
-    const event = game.currentEvent;
-    const { deltas, hadLowStat, ending, option, queued } = applyChoice(game, optionIdx);
+    const { deltas, hadLowStat, ending, queued } = applyChoice(game, optionIdx);
+    ui.reaction = { optionIdx, deltas, queued };
+    saveCareer();
 
     clearStatPreview();
     showAppliedDeltas(deltas);
@@ -1110,7 +1209,16 @@ function handleChoice(optionIdx) {
         checkHighStatAchievements();
     }
 
-    // Populate character reaction beat
+    renderReaction(ui.reaction);
+}
+
+function renderReaction({ optionIdx, deltas, queued }) {
+    ui.inReaction = true;
+    const event = game.currentEvent;
+    const option = getAvailableOptions(game, event)[optionIdx];
+    const ending = game.ending;
+    const netDelta = STATS.reduce((s, k) => s + (deltas[k] || 0), 0);
+    const hasDanger = STATS.some(s => game.stats[s] <= 20 || game.stats[s] >= 85);
     const sender = event.character || { name: 'Mağaza', title: event.category };
     const replyMood = ending ? 'urgent' : (netDelta < -5 || hasDanger ? 'stressed' : (sender.name === 'Annen' ? 'warm' : 'neutral'));
     renderPortrait(document.getElementById('card-portrait'), sender.name, replyMood);
@@ -1256,7 +1364,15 @@ function effectsText(effects) {
 
 function triggerMonthlyReview() {
     const report = closeMonth(game);
+    if (report.ending) return finishGame();
+    ui.report = report;
+    ui.reaction = null;
+    ui.shopOffers = rollShopOffers(game, rng);
+    saveCareer();
+    renderMonthlyReview(report);
+}
 
+function renderMonthlyReview(report) {
     document.getElementById('modal-month-name').textContent = `${report.month}. Ay Sonu Raporu`;
     const branchBadge = document.getElementById('modal-branch-badge');
     if (branchBadge) {
@@ -1300,9 +1416,6 @@ function triggerMonthlyReview() {
 
     updateStatsUI();
     syncStore3D();
-    if (report.ending) return finishGame();
-
-    ui.shopOffers = rollShopOffers(game, rng);
     setupShopUI();
     document.getElementById('monthly-modal').classList.remove('hidden');
     syncBackgroundInert();
@@ -1363,6 +1476,7 @@ function setupShopUI() {
 
 function buyUpgrade(upgrade) {
     if (!engineBuyUpgrade(game, upgrade)) return;
+    saveCareer();
     sound.playCashRegister();
     setupShopUI();
     updateActiveUpgradesWidget();
@@ -1445,6 +1559,8 @@ function motherLine(ending) {
 }
 
 function finishGame() {
+    if (ui.isOver) return;
+    storage.setItem(CAREER_KEY, null);
     ui.isOver = true;
     ui.inReaction = false;
     sound.setAmbientState({ inGame: false });
@@ -1459,14 +1575,14 @@ function finishGame() {
 
     const earnedPoints = Math.floor(weeks / 10);
     if (earnedPoints > 0) {
-        const current = parseInt(localStorage.getItem('aura_talent_points') || '0', 10) + earnedPoints;
-        localStorage.setItem('aura_talent_points', current);
+        const current = parseInt(storage.getItem('aura_talent_points') || '0', 10) + earnedPoints;
+        storage.setItem('aura_talent_points', current);
         ui.talentPoints = current;
     }
 
     if (finalScore > ui.highScore) {
         ui.highScore = finalScore;
-        localStorage.setItem('high_score_points', finalScore.toString());
+        storage.setItem('high_score_points', finalScore.toString());
         updateHighScoreUI();
     }
 
@@ -1534,7 +1650,7 @@ function saveLeaderboard(score) {
     });
     localScores.sort((a, b) => b.score - a.score);
     localScores = localScores.slice(0, 10);
-    localStorage.setItem('game_leaderboard', JSON.stringify(localScores));
+    storage.setItem('game_leaderboard', JSON.stringify(localScores));
     saveGlobalLeaderboard(ui.playerName, score, ui.difficulty, ui.storeType);
 }
 
@@ -1612,7 +1728,7 @@ async function saveGlobalLeaderboard(name, score, difficulty, storeType) {
 
 function getLocalScores() {
     try {
-        const savedScores = localStorage.getItem('game_leaderboard');
+        const savedScores = storage.getItem('game_leaderboard');
         return savedScores ? JSON.parse(savedScores) : [];
     } catch (e) {
         return [];
