@@ -285,7 +285,6 @@ function setupStartMenu() {
             return;
         }
 
-        sound.playClick();
         const begin = () => {
             ui.playerName = sanitizeName(rawName);
             ui.storeType = document.querySelector('input[name="store-type"]:checked').value;
@@ -406,9 +405,9 @@ function handleInitiative(initiativeId) {
     if (!res) return;
 
     closeOverlayModal('initiative-modal');
-    sound.playInitiative();
     showAppliedDeltas(res.deltas);
     updateStatsUI();
+    sound.playInitiative();
     renderGoalsBanner();
     updateInitiativeUI();
     markJournalUpdated();
@@ -523,7 +522,6 @@ function bindActionButtons() {
     });
 
     document.getElementById('next-week-btn').addEventListener('click', () => {
-        sound.playClick();
         proceedFromReaction();
     });
 
@@ -688,7 +686,6 @@ function triggerAchievementUnlock(id) {
     const ach = ACHIEVEMENTS.find(a => a.id === id);
     if (!ach) return;
 
-    sound.playSuccess();
     showInlineToast('Rozet Açıldı · +1 Yetenek Puanı', ach.title);
 }
 
@@ -815,8 +812,8 @@ function setupSoundControl() {
     const updateAmbientIcon = () => {
         const isOn = sound.isAmbientOn();
         ambientBtn.innerHTML = iconSvg(isOn ? 'musicOn' : 'musicOff', 18);
-        ambientBtn.setAttribute('aria-label', isOn ? 'Mağaza müziğini kapat' : 'Mağaza müziğini aç');
-        ambientBtn.classList.toggle('active-toggle', isOn && !sound.isMuted());
+        ambientBtn.setAttribute('aria-label', isOn ? 'Mağaza ambiyansını kapat' : 'Mağaza ambiyansını aç');
+        ambientBtn.classList.toggle('active-toggle', isOn);
     };
 
     updateSoundIcon();
@@ -931,7 +928,7 @@ function startCareer(saved = null) {
     clearStatPreview();
     showAppliedDeltas({});
     updateInitiativeUI();
-    updateStatsUI();
+    updateStatsUI(true);
     renderGoalsBanner();
     if (!ui.report) updateDateUI();
     if (saved) {
@@ -940,10 +937,11 @@ function startCareer(saved = null) {
         displayCard(game.currentEvent);
         syncStore3D();
         if (ui.reaction) renderReaction(ui.reaction);
-        if (ui.report) renderMonthlyReview(ui.report);
+        if (ui.report) renderMonthlyReview(ui.report, true);
         renderSaveStatus();
     } else {
         nextCard();
+        sound.playOpening();
     }
 
     sound.setAmbientState({
@@ -952,7 +950,6 @@ function startCareer(saved = null) {
         eventId: game.currentEvent?.id || null,
         hasAmbientUpgrade: game.upgrades.has('ambient_system')
     });
-    sound.playSuccess();
 }
 
 function updateInitiativeUI() {
@@ -981,7 +978,6 @@ function nextCard() {
         eventId: event.id,
         hasAmbientUpgrade: game.upgrades.has('ambient_system')
     });
-    sound.playEventCue(event);
 }
 
 function syncStore3D() {
@@ -1147,7 +1143,6 @@ function displayCard(event) {
         btn.addEventListener('click', () => handleChoice(idx));
         btn.addEventListener('mouseenter', () => {
             if (!ui.isOver && !ui.inReaction) {
-                sound.playHover();
                 showStatPreview(preview);
             }
         });
@@ -1184,7 +1179,6 @@ function handleChoice(optionIdx) {
     if (ui.isOver || ui.inReaction) return;
     ui.inReaction = true;
 
-    sound.playSwipe();
     const { deltas, hadLowStat, ending, queued } = applyChoice(game, optionIdx);
     ui.reaction = { optionIdx, deltas, queued };
     saveCareer();
@@ -1196,8 +1190,7 @@ function handleChoice(optionIdx) {
     markJournalUpdated();
 
     const netDelta = STATS.reduce((s, k) => s + (deltas[k] || 0), 0);
-    const hasDanger = STATS.some(s => game.stats[s] <= 20 || game.stats[s] >= 85);
-    sound.playChoiceOutcome(netDelta, hasDanger || Boolean(ending));
+    if (!ending) sound.playDecision();
 
     if (storeScene) {
         storeScene.triggerDecisionPulse(netDelta >= 0);
@@ -1287,7 +1280,7 @@ function checkHighStatAchievements() {
     if (game.stats.customer >= 90) triggerAchievementUnlock('customer_champion');
 }
 
-function updateStatsUI() {
+function updateStatsUI(silent = false) {
     let playWarningSound = false;
 
     STATS.forEach(stat => {
@@ -1316,7 +1309,7 @@ function updateStatsUI() {
         }
     });
 
-    if (playWarningSound && !ui.isOver) sound.playWarning();
+    sound.setDanger(playWarningSound && !ui.isOver, silent);
 }
 
 function updateDateUI() {
@@ -1372,7 +1365,7 @@ function triggerMonthlyReview() {
     renderMonthlyReview(report);
 }
 
-function renderMonthlyReview(report) {
+function renderMonthlyReview(report, silent = false) {
     document.getElementById('modal-month-name').textContent = `${report.month}. Ay Sonu Raporu`;
     const branchBadge = document.getElementById('modal-branch-badge');
     if (branchBadge) {
@@ -1398,11 +1391,9 @@ function renderMonthlyReview(report) {
     if (report.allMet) {
         goalBox.className = 'goal-status-box success';
         goalTitle.textContent = 'Hedefler Tuttu';
-        sound.playSuccess();
     } else {
         goalBox.className = 'goal-status-box failed';
         goalTitle.textContent = 'Hedef Kaçtı';
-        sound.playWarning();
     }
     goalReward.textContent = effectsText(report.effects);
 
@@ -1414,7 +1405,8 @@ function renderMonthlyReview(report) {
             ${report.unpaidTl ? `<div class="ledger-row warn"><span>Bütçe yetmedi, fark kasadan</span><span class="mono">−${Math.ceil(report.unpaidTl / 1000)} Kasa</span></div>` : ''}
         </div>`;
 
-    updateStatsUI();
+    updateStatsUI(silent);
+    if (!silent) sound.playReport(report.allMet);
     syncStore3D();
     setupShopUI();
     document.getElementById('monthly-modal').classList.remove('hidden');

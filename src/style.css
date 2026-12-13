@@ -1362,6 +1362,8 @@ button { cursor: pointer; }
     color: #E5E7EB;
 }
 .rules-content p { margin: 0; }
+.rules-content summary { cursor: pointer; }
+.rules-content details a { color: inherit; text-decoration: underline; }
 .rules-content h3 { margin: 10px 0 0; font-size: 16px; color: var(--text); }
 .rules-list {
     margin: 0;
